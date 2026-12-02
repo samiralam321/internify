@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 54" fill="none">
+  <circle cx="24" cy="27" r="16" stroke="#4F46E5" stroke-width="4.5"/>
+  <circle cx="24" cy="27" r="6" fill="#4F46E5"/>
+  <text x="48" y="34" font-family="'Outfit', Arial, sans-serif" font-size="25" font-weight="700" letter-spacing="-0.5" fill="#1F2937">Outreachy</text>
+</svg>
