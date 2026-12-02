@@ -122,8 +122,8 @@ export const Footer: React.FC = () => {
             <p className="pt-1 font-medium text-[#d1d5db]">
               © {CURRENT_YEAR} Internify
             </p>
-            <p className="text-[11px] text-[#9ca3af]">
-              Made with love by{' '}
+            <p className="inline-flex items-center justify-end gap-1 text-[11px] text-[#9ca3af]">
+              <span>Made with love by</span>
               <a
                 href="https://samirintech.vercel.app/"
                 target="_blank"
@@ -132,6 +132,21 @@ export const Footer: React.FC = () => {
               >
                 Sam
               </a>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+                className="ml-0.5 inline-block h-3.5 w-3.5 shrink-0 drop-shadow-[0_2px_4px_rgba(244,63,94,0.3)]"
+              >
+                <path d="M12 6.5L6.5 3L2 8L12 13V6.5Z" fill="#FDA4AF" />
+                <path d="M12 6.5L17.5 3L22 8L12 13V6.5Z" fill="#FB7185" />
+                <path d="M2 8L12 13V21.5L2 8Z" fill="#F43F5E" />
+                <path d="M22 8L12 13V21.5L22 8Z" fill="#E11D48" />
+                <path d="M12 6.5L17.5 3L12 13V6.5Z" fill="#FFE4E6" fillOpacity="0.28" />
+              </svg>
             </p>
           </div>
         </div>
