@@ -2,7 +2,7 @@
 
 A curated discovery hub for students to find verified internships, hackathons, hiring challenges, and early-career programs—with direct links to official company portals.
 
-![Internify Preview](docs/preview.jpg)
+![Internify Preview](docs/internify_2x_lossless.webp)
 
 ## Highlights
 
