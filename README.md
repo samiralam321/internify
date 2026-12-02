@@ -1,32 +1,32 @@
-# React + TypeScript + Vite
+# Internify°
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A curated discovery hub for students to find verified internships, hackathons, hiring challenges, and early-career programs—with direct links to official company portals.
 
-Currently, two official plugins are available:
+![Internify Preview](docs/preview.jpg)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Highlights
 
-## React Compiler
+- **Verified Directory:** 47 programs across 28 organizations, clearly labeled by pathway (*Direct internship*, *Internship pathway*, *Interview opportunity*, *Experience only*).
+- **Fast Search & Filtering:** Filter by company, category, eligibility, application status, or benefits, and bookmark programs locally.
+- **Light & Dark Mode:** Smooth theme switching across all sections, cards, and modals.
+- **Official Links Only:** Every listing links directly to the organization's official program or career portal.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Tech Stack
 
-## Expanding the Oxlint configuration
+- **Frontend:** React 19, TypeScript, Tailwind CSS v4
+- **Motion & Polish:** Motion, Lenis smooth scrolling, Lucide icons
+- **Build & Lint:** Vite, Oxlint
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## Getting Started
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+### Scripts
+
+- `npm run dev` — Start local development server
+- `npm run build` — Type-check and build production bundle
+- `npm run lint` — Run Oxlint across the codebase
+- `npm run preview` — Preview production build locally
