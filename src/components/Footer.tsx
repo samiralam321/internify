@@ -122,6 +122,17 @@ export const Footer: React.FC = () => {
             <p className="pt-1 font-medium text-[#d1d5db]">
               © {CURRENT_YEAR} Internify
             </p>
+            <p className="text-[11px] text-[#9ca3af]">
+              Made with love by{' '}
+              <a
+                href="https://samirintech.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#d1d5db] underline decoration-white/25 underline-offset-4 transition-colors hover:text-[#61cf84] hover:decoration-[#61cf84]"
+              >
+                Sam
+              </a>
+            </p>
           </div>
         </div>
 
