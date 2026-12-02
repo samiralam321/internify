@@ -71,6 +71,7 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
       ref={dialogRef}
       onClose={onClose}
       onClick={handleBackdropClick}
+      data-lenis-prevent
       aria-labelledby="detail-modal-title"
       className="m-auto max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-0 text-[#1f2937] shadow-xl dark:border-white/15 dark:bg-[#161a22] dark:text-[#f3f4f6]"
     >
