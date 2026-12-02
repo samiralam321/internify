@@ -17,6 +17,7 @@ export function useSmoothScroll(paused: boolean) {
       smoothWheel: true,
       wheelMultiplier: 0.95,
       touchMultiplier: 1.2,
+      prevent: (node) => Boolean(node.closest('dialog[open]')),
     });
     lenisRef.current = lenis;
 
