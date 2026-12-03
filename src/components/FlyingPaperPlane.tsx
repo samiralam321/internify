@@ -58,7 +58,7 @@ export const FlyingPaperPlane: React.FC = () => {
               viewBox="0 0 64 32"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
-              className="h-5 w-10 drop-shadow-[0_8px_14px_rgba(15,23,42,0.16)] sm:h-6 sm:w-12 dark:drop-shadow-[0_8px_16px_rgba(96,165,250,0.34)]"
+              className="h-5 w-10 drop-shadow-[0_6px_12px_rgba(30,64,175,0.2)] sm:h-6 sm:w-12 sm:drop-shadow-[0_8px_14px_rgba(15,23,42,0.16)] dark:drop-shadow-[0_8px_16px_rgba(96,165,250,0.34)]"
             >
               {/* Far/upper wing with subtle aerodynamic flex */}
               <path

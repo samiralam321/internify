@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import {
   ThemeAnimationType,
@@ -12,6 +12,13 @@ export const ThemeToggleButton: React.FC = () => {
     easing: 'ease-in-out',
     globalClassName: 'dark',
   });
+
+  useEffect(() => {
+    const color = isDarkMode ? '#0b0d10' : '#ffffff';
+    document
+      .querySelectorAll('meta[name="theme-color"]')
+      .forEach((meta) => meta.setAttribute('content', color));
+  }, [isDarkMode]);
 
   return (
     <button
