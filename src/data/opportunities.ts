@@ -30,7 +30,8 @@ export const OPPORTUNITIES: Opportunity[] = [
       'Participation does not guarantee an internship or pre-placement offer. Selected performers may be invited to interviews depending on the edition.',
     status: 'Not announced',
     deadlineLabel: 'Next edition not announced',
-    officialProgramUrl: 'https://www.amazon.jobs/content/en/how-we-hire/students',
+    officialProgramUrl:
+      'https://atoz.amazon/en-us/jobs/career-programs/university/internships?origurl=https%3A%2F%2Fwww.amazon.jobs%2Fteams%2Finternships-for-students&origref=https%3A%2F%2Fwww.google.com%2F&adobe_mc=MCMID%3D51808924846989601642470696528841130390%7CMCORGID%3DCCBC879D5572070E7F000101%2540AdobeOrg%7CTS%3D1796269794',
     isDirectApplicationConfirmed: false,
     officialSource: 'Amazon Jobs — Student Programs & Unstop Edition Portal',
     lastVerifiedDate: '2026-12-02',
@@ -66,8 +67,10 @@ export const OPPORTUNITIES: Opportunity[] = [
     deadlineLabel: 'Deadline not announced',
     location: 'Multiple locations (check active postings)',
     duration: 'Verify per role (typically 2–6 months)',
-    officialProgramUrl: 'https://www.amazon.jobs/content/en/teams/university-recruiting',
-    officialApplicationUrl: 'https://www.amazon.jobs/en/teams/internships-for-students',
+    officialProgramUrl:
+      'https://atoz.amazon/en-us/jobs/career-programs/university/internships?origurl=https%3A%2F%2Fwww.amazon.jobs%2Fteams%2Finternships-for-students&origref=https%3A%2F%2Fwww.google.com%2F&adobe_mc=MCMID%3D51808924846989601642470696528841130390%7CMCORGID%3DCCBC879D5572070E7F000101%2540AdobeOrg%7CTS%3D1796269794',
+    officialApplicationUrl:
+      'https://atoz.amazon/en-us/jobs/career-programs/university/internships?origurl=https%3A%2F%2Fwww.amazon.jobs%2Fteams%2Finternships-for-students&origref=https%3A%2F%2Fwww.google.com%2F&adobe_mc=MCMID%3D51808924846989601642470696528841130390%7CMCORGID%3DCCBC879D5572070E7F000101%2540AdobeOrg%7CTS%3D1796269794',
     isDirectApplicationConfirmed: true,
     officialSource: 'Amazon Jobs — Internships for Students',
     lastVerifiedDate: '2026-12-02',
