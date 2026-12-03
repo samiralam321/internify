@@ -102,7 +102,6 @@ export const ScrollPerspectiveStage: React.FC<ScrollPerspectiveStageProps> = ({
           rotateX,
           scale,
           y,
-          transformStyle: 'preserve-3d',
         }}
       >
         {children}

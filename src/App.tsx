@@ -42,7 +42,16 @@ export function App() {
   const { savedIds, savedCount, toggleSave, removeSaved } =
     useSavedOpportunities();
 
-  useSmoothScroll(Boolean(selectedOpportunity));
+  const { scrollToElement } = useSmoothScroll(Boolean(selectedOpportunity));
+  const [scrollRequest, setScrollRequest] = useState<{
+    target: string;
+    seq: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!scrollRequest) return;
+    scrollToElement(scrollRequest.target);
+  }, [scrollRequest, scrollToElement]);
 
   // Keep URL hash in sync with selected company or opportunity detail
   useEffect(() => {
@@ -142,26 +151,22 @@ export function App() {
   };
 
   const handleExploreSubmit = () => {
-    const el = document.getElementById('opportunities');
-    el?.scrollIntoView({ behavior: 'smooth' });
+    setScrollRequest((prev) => ({ target: '#opportunities', seq: (prev?.seq ?? 0) + 1 }));
   };
 
   const handleJumpToSaved = () => {
-    const el = document.getElementById('saved');
-    el?.scrollIntoView({ behavior: 'smooth' });
+    setScrollRequest((prev) => ({ target: '#saved', seq: (prev?.seq ?? 0) + 1 }));
   };
 
   const handleSelectCompanyFromHero = (slug: string) => {
     handleSelectCompany(slug);
-    const el = document.getElementById('opportunities');
-    el?.scrollIntoView({ behavior: 'smooth' });
+    setScrollRequest((prev) => ({ target: '#opportunities', seq: (prev?.seq ?? 0) + 1 }));
   };
 
   const handleJumpToDirectFromHero = () => {
     handleSelectCompany(null);
     setFilters((prev) => ({ ...prev, viewTab: 'direct' }));
-    const el = document.getElementById('opportunities');
-    el?.scrollIntoView({ behavior: 'smooth' });
+    setScrollRequest((prev) => ({ target: '#opportunities', seq: (prev?.seq ?? 0) + 1 }));
   };
 
   const handleClearFilters = () => {
@@ -204,6 +209,12 @@ export function App() {
             filters={filters}
             selectedCompanySlug={selectedCompanySlug}
             onSelectCompany={handleSelectCompany}
+            onRequestScroll={() =>
+              setScrollRequest((prev) => ({
+                target: '#opportunities',
+                seq: (prev?.seq ?? 0) + 1,
+              }))
+            }
             onUpdateFilters={setFilters}
             onClearFilters={handleClearFilters}
             onToggleSave={toggleSave}
