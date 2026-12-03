@@ -530,23 +530,61 @@ export const DiscoverySection: React.FC<DiscoverySectionProps> = ({
         {/* 1) SELECTED COMPANY VIEW */}
         {selectedGroup ? (
           <div className="mt-6">
-            <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:p-6 dark:border-white/10 dark:bg-[#161a22]">
-              <div className="flex flex-wrap items-center gap-4">
+            <div className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-slate-200/90 bg-white px-5 py-4 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.07)] sm:flex-row sm:items-center sm:px-6 sm:py-5 dark:border-white/10 dark:bg-[#161a22] dark:shadow-[0_14px_34px_rgba(0,0,0,0.45)]">
+              {/* Right-side angled architectural brand facade matching editorial banner */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 hidden w-[36%] overflow-hidden sm:block"
+                style={{
+                  clipPath: 'polygon(24% 0, 100% 0, 100% 100%, 0 100%)',
+                }}
+              >
+                <div className="absolute inset-0 bg-[linear-gradient(135deg,#243440_0%,#121c24_52%,#0b1218_100%)]" />
+                <svg
+                  viewBox="0 0 360 120"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 h-full w-full"
+                >
+                  <path d="M90 120L198 18L360 54V120H90Z" fill="#0E171E" fillOpacity="0.88" />
+                  <path d="M198 18L198 120" stroke="#94A3B8" strokeOpacity="0.28" strokeWidth="1.2" />
+                  <path d="M90 120L198 18L360 54" stroke="#CBD5E1" strokeOpacity="0.32" strokeWidth="1.2" />
+                  <path d="M126 120V86M150 120V63M174 120V41M228 120V25M258 120V32M288 120V39M318 120V45" stroke="#94A3B8" strokeOpacity="0.16" strokeWidth="1" />
+                  <path d="M126 88L198 46L335 76" stroke="#FBBF24" strokeOpacity="0.38" strokeWidth="1.2" />
+                  <path d="M150 105L198 76L305 100" stroke="#34D399" strokeOpacity="0.25" strokeWidth="1" />
+                </svg>
+                <span className="absolute top-4 right-7 rotate-[10deg] font-display text-lg font-bold tracking-tight text-white/85 select-none">
+                  {selectedGroup.meta.displayName}
+                </span>
+              </div>
+
+              <div className="relative z-10 flex flex-wrap items-center gap-4">
                 <button
                   type="button"
                   onClick={handleBackToCompanies}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-[#111315] transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-white/15 dark:bg-[#11151b] dark:text-[#f3f4f6] dark:hover:bg-[#1f2530]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-4 text-xs font-semibold text-[#111315] shadow-2xs transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-white/15 dark:bg-[#11151b] dark:text-[#f3f4f6] dark:hover:bg-[#1f2530]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>All companies</span>
                 </button>
 
-                <div className="flex items-center gap-4">
-                  <div className="flex h-14 w-32 items-center justify-center rounded-xl border border-slate-200/80 bg-white px-3 py-2 dark:border-white/15 dark:bg-[#f5f6f8]">
+                <div className="flex items-center gap-3.5">
+                  <div
+                    className={`flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border shadow-xs ${
+                      selectedGroup.meta.heroIconPath === '/logos/uber-modern.svg'
+                        ? 'border-black/15 bg-black p-0'
+                        : 'border-slate-200/90 bg-[#f8fafc] p-2.5 dark:border-white/15 dark:bg-[#f1f5f9]'
+                    }`}
+                  >
                     <img
-                      src={selectedGroup.meta.logoPath}
+                      src={selectedGroup.meta.heroIconPath ?? selectedGroup.meta.logoPath}
                       alt={`${selectedGroup.meta.displayName} logo`}
-                      className="max-h-10 max-w-full object-contain"
+                      className={
+                        selectedGroup.meta.heroIconPath === '/logos/uber-modern.svg'
+                          ? 'h-full w-full object-cover'
+                          : 'max-h-full max-w-full object-contain'
+                      }
                     />
                   </div>
                   <div>
@@ -573,7 +611,7 @@ export const DiscoverySection: React.FC<DiscoverySectionProps> = ({
                     onClick={() =>
                       setShowAllForSelectedCompany((prev) => !prev)
                     }
-                    className="inline-flex h-9 items-center rounded-full border border-slate-200 bg-[#f8fafc] px-4 text-xs font-semibold text-[#111315] hover:bg-slate-100 dark:border-white/15 dark:bg-[#11151b] dark:text-[#f3f4f6]"
+                    className="relative z-20 inline-flex h-9 items-center rounded-full border border-slate-200 bg-white/95 px-4 text-xs font-semibold text-[#111315] shadow-xs backdrop-blur-sm hover:bg-slate-100 dark:border-white/15 dark:bg-[#11151b]/95 dark:text-[#f3f4f6]"
                   >
                     {showAllForSelectedCompany
                       ? `Show matching (${selectedGroup.filteredOpportunities.length})`
@@ -582,11 +620,12 @@ export const DiscoverySection: React.FC<DiscoverySectionProps> = ({
                 )}
             </div>
 
-            <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {effectiveCompanyOpportunities.map((opportunity) => (
+            <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {effectiveCompanyOpportunities.map((opportunity, idx) => (
                 <OpportunityCard
                   key={opportunity.id}
                   opportunity={opportunity}
+                  variantIndex={idx}
                   isSaved={savedIds.includes(opportunity.id)}
                   onToggleSave={onToggleSave}
                   onViewDetails={onSelectOpportunity}
@@ -616,11 +655,12 @@ export const DiscoverySection: React.FC<DiscoverySectionProps> = ({
           </div>
         ) : displayMode === 'list' || filters.viewTab === 'saved' ? (
           /* 3) OPTIONAL LIST VIEW / SAVED TAB */
-          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {opportunities.map((opportunity) => (
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {opportunities.map((opportunity, idx) => (
               <OpportunityCard
                 key={opportunity.id}
                 opportunity={opportunity}
+                variantIndex={idx}
                 isSaved={savedIds.includes(opportunity.id)}
                 onToggleSave={onToggleSave}
                 onViewDetails={onSelectOpportunity}
