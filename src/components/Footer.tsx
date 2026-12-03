@@ -36,7 +36,7 @@ export const Footer: React.FC = () => {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0b0d10]/55 via-[#0b0d10]/35 to-[#0b0d10]/50"
       />
-      <div className="relative z-10 mx-auto max-w-6xl px-4 pt-12 pb-6 sm:px-6 sm:pt-16 sm:pb-8">
+      <div className="relative z-10 mx-auto max-w-6xl px-4 pt-12 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-16 sm:pb-8">
         {/* Top Row: 3-column editorial layout */}
         <div className="grid grid-cols-1 gap-8 md:grid-cols-12 md:items-start">
           <motion.div
@@ -183,7 +183,7 @@ export const Footer: React.FC = () => {
                     delay: prefersReduced ? 0 : staggerDelay,
                     ease: SMOOTH_EASE,
                   }}
-                  className={`inline-block font-display text-[clamp(3.1rem,13.5vw,11rem)] font-extrabold leading-[0.88] select-none ${
+                  className={`inline-block font-display text-[clamp(2.35rem,13vw,11rem)] font-extrabold leading-[0.88] select-none ${
                     isDot ? 'text-[#61cf84]' : 'text-white'
                   }`}
                 >

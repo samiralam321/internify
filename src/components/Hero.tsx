@@ -118,18 +118,23 @@ export const Hero: React.FC<HeroProps> = ({
       id="top"
       className="relative overflow-hidden border-b border-black/[0.06] bg-[#f1f4f8] pt-11 pb-10 sm:pt-14 sm:pb-14 dark:border-white/[0.08] dark:bg-[#0b0e14]"
     >
-      {/* Lossless 4K Blue Gradient Background */}
+      {/* Lossless 4K Blue Gradient Background (shifted slightly right on mobile so sky glow shows, paired with bottom-left glow below) */}
       <img
         src="/media/bg-blue-gradient-4k.webp"
         alt=""
         aria-hidden="true"
         decoding="sync"
         fetchPriority="high"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none dark:opacity-60 dark:brightness-[0.52] dark:saturate-[1.35]"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[84%_10%] select-none sm:object-center dark:opacity-60 dark:brightness-[0.52] dark:saturate-[1.35]"
+      />
+      {/* Mobile/Tablet portrait sky-blue corner glows matching the 4K gradient aesthetic */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(78%_40%_at_92%_6%,rgba(24,140,255,0.34)_0%,rgba(96,165,250,0.14)_52%,rgba(255,255,255,0)_100%),radial-gradient(84%_42%_at_6%_94%,rgba(24,140,255,0.38)_0%,rgba(96,165,250,0.16)_52%,rgba(255,255,255,0)_100%)] lg:hidden dark:hidden"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.22)_0%,rgba(11,14,20,0.58)_55%,rgba(11,14,20,0.92)_100%)] dark:block"
+        className="pointer-events-none absolute inset-0 hidden bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.22)_0%,rgba(11,14,20,0.58)_55%,rgba(11,14,20,0.92)_100%)] dark:block dark:max-lg:bg-[radial-gradient(80%_42%_at_92%_6%,rgba(37,99,235,0.32)_0%,transparent_72%),radial-gradient(84%_44%_at_8%_94%,rgba(37,99,235,0.36)_0%,transparent_72%),linear-gradient(180deg,rgba(11,14,20,0.55)_0%,rgba(11,14,20,0.85)_100%)]"
       />
 
       <FlyingPaperPlane />
@@ -225,6 +230,7 @@ export const Hero: React.FC<HeroProps> = ({
                 <input
                   id="hero-search-input"
                   type="search"
+                  enterKeyHint="search"
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="Search companies, programs, or skills..."
@@ -292,14 +298,14 @@ export const Hero: React.FC<HeroProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectCompanyFromHero(item.slug)}
-                    className="group flex h-full w-full flex-col justify-between p-3.5 text-left"
+                    className="group flex h-full w-full flex-col justify-between p-3 text-left active:scale-[0.98] sm:p-3.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold ${item.badgeClasses}`}
+                        className={`inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${item.badgeClasses}`}
                       >
-                        <Compass className="h-3 w-3" aria-hidden="true" />
-                        <span>{item.tag}</span>
+                        <Compass className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{item.tag}</span>
                       </span>
                     </div>
 

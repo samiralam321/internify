@@ -309,6 +309,7 @@ export const DiscoverySection: React.FC<DiscoverySectionProps> = ({
                 <input
                   id="discovery-search-input"
                   type="search"
+                  enterKeyHint="search"
                   value={filters.search}
                   onChange={(e) => {
                     onUpdateFilters((prev) => ({ ...prev, search: e.target.value }));
