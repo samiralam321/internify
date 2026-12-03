@@ -43,6 +43,7 @@ interface DiscoverySectionProps {
   filters: FilterState;
   selectedCompanySlug: string | null;
   onSelectCompany: (slug: string | null) => void;
+  onRequestScroll: () => void;
   onUpdateFilters: React.Dispatch<React.SetStateAction<FilterState>>;
   onClearFilters: () => void;
   onToggleSave: (id: string) => void;
@@ -63,6 +64,7 @@ export const DiscoverySection: React.FC<DiscoverySectionProps> = ({
   filters,
   selectedCompanySlug,
   onSelectCompany,
+  onRequestScroll,
   onUpdateFilters,
   onClearFilters,
   onToggleSave,
@@ -116,8 +118,7 @@ export const DiscoverySection: React.FC<DiscoverySectionProps> = ({
   const handleOpenCompany = (slug: string) => {
     setShowAllForSelectedCompany(false);
     onSelectCompany(slug);
-    const el = document.getElementById('opportunities');
-    el?.scrollIntoView({ behavior: 'smooth' });
+    onRequestScroll();
   };
 
   const handleBackToCompanies = () => {
@@ -169,7 +170,7 @@ export const DiscoverySection: React.FC<DiscoverySectionProps> = ({
   return (
     <section
       id="opportunities"
-      className="bg-[#f8fafc]/70 py-10 sm:py-14 dark:bg-[#0e1116]"
+      className="bg-[#f8fafc]/70 pt-6 pb-10 [overflow-anchor:none] sm:pt-7 sm:pb-14 dark:bg-[#0e1116]"
       aria-labelledby="explore-heading"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
