@@ -73,8 +73,9 @@ export interface InboxRequest {
   id: string;
   jobTitle: string;
   jobUrl: string;
-  note: string;
-  student: StudentProfile;
+  /** null once the request is over without a referral. */
+  note: string | null;
+  student: Omit<StudentProfile, 'resumeUrl'> & { resumeUrl: string | null };
   studentEmail: string | null;
   status: RequestStatus;
   reply: string | null;

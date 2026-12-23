@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { anonymous, getFeed, resetFeedMemory } from '../server/feed.js';
 import { resolveLink } from '../server/links.js';
-import { curate, extractPosts, monthlyRupees, parseBatches, parseDeadline, parsePost } from '../server/posts.js';
+import { curate, extractPosts, labelDestination, monthlyRupees, parseBatches, parseDeadline, parsePost } from '../server/posts.js';
 
 const at = '2026-12-20T10:00:00.000Z';
 const post = (text, extra = {}) => ({ channel: 'demo_channel', messageId: 7, postedAt: at, text, ...extra });
@@ -123,4 +123,33 @@ test('visitors never see which channel a role came from', () => {
   assert.ok(!('channel' in out) && !('postUrl' in out));
   // A link that itself names the channel cannot be cleaned, so the role is left out.
   assert.equal(anonymous({ ...job, applyUrl: 'https://www.linkedin.com/posts/someone_demo-channel-share-1' }, ['demo_channel']), null);
+});
+
+test('a look-alike address is never labelled as the company', () => {
+  const [google] = parsePost(post('Company: Google\nRole: SDE Intern\nApply: https://bit.ly/x'));
+  const official = (job, url) => labelDestination(job, url).official;
+  assert.equal(official(google, 'https://careers.google.com/jobs/1'), true);
+  for (const url of ['https://google-careers.xyz/apply', 'https://google.apply-now.in/1', 'https://googlejobs.com/1', 'https://docs.google.com/forms/d/1', 'https://sites.google.com/view/x'])
+    assert.equal(official(google, url), false, url);
+  const [acme] = parsePost(post('Company: Acme Labs\nRole: SDE Intern\nApply: https://bit.ly/y'));
+  assert.equal(official(acme, 'https://careers.acmelabs.co.in/1'), true);
+  assert.equal(official(acme, 'https://acmelabs-hiring.com/1'), false);
+});
+
+test('a shared link still works after the same job is posted again', () => {
+  const [a] = parsePost(post('Company: Acme\nRole: SDE\nApply: https://acme.com/jobs/1'));
+  const [b] = parsePost(post('Company: Acme\nRole: SDE\nApply: https://acme.com/jobs/1?utm_source=z', { messageId: 99, channel: 'other_channel' }));
+  assert.equal(anonymous(a, ['demo_channel']).id, anonymous(b, ['demo_channel']).id);
+});
+
+test('a flood of visits causes one read, and a failure is not retried in a rush', async () => {
+  resetFeedMemory();
+  let calls = 0;
+  const down = async () => { calls += 1; throw new Error('offline'); };
+  const now = Date.parse(at);
+  await Promise.all(Array.from({ length: 20 }, () => assert.rejects(getFeed({ now, fetcher: down }))));
+  const first = calls;
+  assert.ok(first <= 4, `${first} calls`);
+  await assert.rejects(getFeed({ now: now + 5000, fetcher: down }));
+  assert.equal(calls, first);
 });

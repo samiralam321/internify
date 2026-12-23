@@ -34,9 +34,10 @@ test('limits hold under parallel requests', async () => {
   const res = await Promise.all(students.map((c) => call('request.create', ask(id), c)));
   assert.deepEqual(res.map((r) => r.status).sort(), [200, 200, 409, 409]);
   await employee('wide@oracle.com', { weeklySlots: 20 });
-  const wide = await idOf('wide@oracle.com');
+  await employee('wider@oracle.com', { weeklySlots: 20 });
+  const wide = [await idOf('wide@oracle.com'), await idOf('wider@oracle.com')];
   const one = await student('eager@example.org');
-  const many = await Promise.all([1, 2, 3, 4, 5].map((n) => call('request.create', ask(wide, n), one)));
+  const many = await Promise.all([1, 2, 3, 4, 5].map((n) => call('request.create', ask(wide[n % 2], n), one)));
   assert.equal(many.filter((r) => r.status === 200).length, 3);
 });
 

@@ -54,7 +54,8 @@ export function localApi() {
           const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks);
           const out = await handler(new Request(url, { method: req.method, headers, body }));
           res.statusCode = out.status;
-          out.headers.forEach((/** @type {string} */ v, /** @type {string} */ k) => res.setHeader(k, v));
+          out.headers.forEach((/** @type {string} */ v, /** @type {string} */ k) => { if (k !== 'set-cookie') res.setHeader(k, v); });
+          if (out.headers.getSetCookie().length) res.setHeader('set-cookie', out.headers.getSetCookie());
           res.end(Buffer.from(await out.arrayBuffer()));
         } catch (err) {
           console.error(err);

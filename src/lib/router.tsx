@@ -18,7 +18,9 @@ export function navigate(to: string, { replace = false, keepScroll = false } = {
 /** Current path and query; re-renders on navigation. */
 export function useRoute() {
   const href = useSyncExternalStore(subscribe, () => window.location.pathname + window.location.search);
-  const [path, search = ''] = href.split('?');
+  const at = href.indexOf('?');
+  const path = at < 0 ? href : href.slice(0, at);
+  const search = at < 0 ? '' : href.slice(at + 1);
   return { path: path.replace(/(.)\/+$/, '$1'), query: new URLSearchParams(search) };
 }
 

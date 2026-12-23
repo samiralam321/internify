@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mapLimit, resolveLink } from './links.js';
-import { curate, extractPosts, labelDestination, parsePost } from './posts.js';
+import { curate, extractPosts, labelDestination, linkKey, parsePost } from './posts.js';
 
 /** Add a channel here (or in FEED_SOURCES) and its posts join the feed. */
 const DEFAULT_CHANNELS = 'source_one,source_two';
@@ -14,6 +14,9 @@ const FRESH_MS = 60_000;
 
 /** @type {{at: number, feed: Feed} | null} */
 let memory = null;
+/** @type {Promise<Feed> | null} */
+let running = null;
+let failedAt = -Infinity;
 
 export const channels = () =>
   (process.env.FEED_SOURCES || DEFAULT_CHANNELS).split(',').map((c) => c.trim().replace(/^@/, '')).filter((c) => /^\w{4,32}$/.test(c)).slice(0, 8);
@@ -68,10 +71,11 @@ function withoutShareTags(/** @type {string} */ href) {
  * @param {Job} job @param {string[]} names @returns {PublicJob | null}
  */
 export function anonymous(job, names) {
-  const { channel, postUrl: _postUrl, ...rest } = job;
+  const { channel: _channel, postUrl: _postUrl, ...rest } = job;
   const out = {
     ...rest,
-    id: createHash('sha256').update(`${channel}:${job.id}`).digest('hex').slice(0, 12),
+    // Named after the opening, so a shared link keeps working when the job is posted again.
+    id: createHash('sha256').update(linkKey(job.applyUrl)).digest('hex').slice(0, 12),
     applyUrl: withoutShareTags(job.applyUrl),
   };
   const text = squash(Object.values(out).filter((v) => typeof v === 'string').join(' '));
@@ -84,6 +88,17 @@ export function anonymous(job, names) {
  */
 export async function getFeed({ now = Date.now(), fetcher = fetch, force = false } = {}) {
   if (!force && memory && now - memory.at < FRESH_MS) return memory.feed;
+  // Visitors who arrive together share one read, and a failure is not retried in a rush.
+  if (!running && now - failedAt < 15_000) {
+    if (memory) return memory.feed;
+    throw new Error('The channels could not be read a moment ago');
+  }
+  running ??= readFeed(now, fetcher).catch((err) => { failedAt = now; throw err; }).finally(() => { running = null; });
+  return running;
+}
+
+/** @returns {Promise<Feed>} */
+async function readFeed(/** @type {number} */ now, /** @type {typeof fetch} */ fetcher) {
   const names = channels();
   const settled = await Promise.allSettled(names.map((c) => readChannel(c, now, fetcher)));
   /** @type {import('./posts.js').Job[]} */
@@ -95,6 +110,7 @@ export async function getFeed({ now = Date.now(), fetcher = fetch, force = false
     return { ok: true, latestPostAt: r.value.map((p) => p.postedAt).sort().at(-1) ?? null, roles: jobs.length };
   });
   if (!sources.some((s) => s.ok)) {
+    failedAt = now;
     if (memory) return memory.feed; // carries its own older fetchedAt
     throw new Error('No Source channel could be read');
   }
@@ -107,4 +123,4 @@ export async function getFeed({ now = Date.now(), fetcher = fetch, force = false
   return feed;
 }
 
-export function resetFeedMemory() { memory = null; }
+export function resetFeedMemory() { memory = null; running = null; failedAt = -Infinity; }

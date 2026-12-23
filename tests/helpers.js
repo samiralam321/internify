@@ -22,7 +22,7 @@ export async function call(op, body, cookie, headers = {}) {
     method: 'POST', body: JSON.stringify(body ?? {}),
     headers: { 'content-type': 'application/json', host: 'localhost', ...(cookie ? { cookie } : {}), ...headers },
   }));
-  return { status: res.status, body: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0], raw: res.headers.get('set-cookie') };
+  return { status: res.status, body: await res.json(), cookie: res.headers.getSetCookie()[0]?.split(';')[0], raw: res.headers.getSetCookie().join('\n') };
 }
 export const read = async (cookie, op = '') => (await GET(new Request(`http://localhost/api/app?op=${op}`, { headers: cookie ? { cookie } : {} }))).json();
 export const codeFor = (email) => mail.filter((m) => m.to === email && /code/.test(m.subject)).at(-1).subject.slice(0, 6);
@@ -30,7 +30,7 @@ export const codeFor = (email) => mail.filter((m) => m.to === email && /code/.te
 export async function signIn(email) {
   const start = await call('login.start', { email }, null, { 'x-real-ip': `10.0.0.${ipSeq += 1}` });
   assert.equal(start.status, 200, JSON.stringify(start.body));
-  const done = await call('login.finish', { email, code: codeFor(email) });
+  const done = await call('login.finish', { email, code: codeFor(email) }, start.cookie);
   assert.equal(done.status, 200, JSON.stringify(done.body));
   return done.cookie;
 }

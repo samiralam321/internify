@@ -79,6 +79,7 @@ p { text-wrap: pretty; }
 .btn:hover:not(:disabled) { border-color: var(--ink); background: var(--wash); }
 .btn:active:not(:disabled) { transform: scale(0.97); }
 .btn svg { flex: none; }
+.btn .host { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .btn.solid { background: var(--solid); border-color: var(--solid); color: var(--solid-ink); }
 .btn.solid:hover:not(:disabled) { background: color-mix(in oklab, var(--solid) 84%, var(--batch)); border-color: transparent; }
 .btn.tint { background: var(--batch); border-color: var(--batch); color: #12131a; }

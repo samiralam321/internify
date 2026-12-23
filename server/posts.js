@@ -1,6 +1,6 @@
 // Reads public Source channel previews (https://posts.example/s/<channel>) and turns
 // free-form posts into structured roles. No bot token or login is needed.
-import { hostBelongsTo, resolveCompany } from './companies.js';
+import { COMPANIES, hostBelongsTo, resolveCompany } from './companies.js';
 
 const DAY = 86_400_000;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -292,6 +292,24 @@ export function curate(jobs, { now, maxAgeDays }) {
 
 const ATS = /(^|\.)(lever\.co|greenhouse\.io|ashbyhq\.com|myworkdayjobs\.com|eightfold\.ai|keka\.com|freshteam\.com|zohorecruit\.com|smartrecruiters\.com|workable\.com|icims\.com|oraclecloud\.com|successfactors\.com|darwinbox\.in|darwinbox\.com)$/;
 
+// Forms and pages that anyone can put up, even though a company owns the domain.
+const ANYONE_CAN_PUBLISH = /^(docs|forms|sites|drive|groups)\.google\.com$|(^|\.)(github\.io|forms\.office\.com|forms\.microsoft\.com|forms\.gle)$|^(www\.)?linkedin\.com$/;
+
+/**
+ * For a company we know, only its real domains count: "google-careers.xyz" is
+ * not Google. For others, the site's name must be exactly the company's name.
+ */
+function ownSite(/** @type {string} */ host, /** @type {string | null} */ slug) {
+  if (!slug) return false;
+  if (COMPANIES.some((c) => c.slug === slug)) return hostBelongsTo(host, slug);
+  const token = slug.replace(/-/g, '');
+  const parts = host.split('.');
+  // Skip the "co" in names like acme.co.in.
+  const at = parts.length > 2 && /^(co|com|org|net)$/.test(parts[parts.length - 2]) ? -3 : -2;
+  const root = (parts.at(at) ?? '').replace(/-/g, '');
+  return token.length > 2 && (root === token || `${root}${parts.at(-1)}` === token);
+}
+
 /** Label where the apply button really goes once short links are followed. */
 export function labelDestination(/** @type {Job} */ job, /** @type {string} */ finalUrl) {
   const url = new URL(finalUrl);
@@ -299,8 +317,5 @@ export function labelDestination(/** @type {Job} */ job, /** @type {string} */ f
   const wrapped = url.hostname === 'redirect.viglink.com' ? url.searchParams.get('u') : null;
   const target = wrapped && /^https?:\/\//i.test(wrapped) && URL.canParse(wrapped) ? new URL(wrapped) : url;
   const host = target.hostname.toLowerCase().replace(/^www\./, '');
-  const token = (job.companySlug ?? '').replace(/-/g, '');
-  const root = host.split('.').slice(-2, -1)[0] ?? '';
-  const ownSite = Boolean(job.companySlug) && (hostBelongsTo(host, job.companySlug ?? '') || (token.length > 3 && (root === token || root.startsWith(token) || (root.length > 4 && token.startsWith(root)))));
-  return { applyUrl: finalUrl, applyHost: host, official: ownSite || ATS.test(host) || /\.(gov|nic)\.in$/.test(host) };
+  return { applyUrl: finalUrl, applyHost: host, official: !ANYONE_CAN_PUBLISH.test(host) && (ownSite(host, job.companySlug) || ATS.test(host) || /\.(gov|nic)\.in$/.test(host)) };
 }

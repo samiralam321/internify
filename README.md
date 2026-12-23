@@ -18,7 +18,9 @@ Live internships, fresher jobs and challenges for your graduation batch, plus fr
 4. The check lapses after 90 days unless they confirm the mailbox again.
 5. Three reports from students take them off the list until an admin has looked.
 
-Students can have 3 unanswered requests at a time. Requests close after 7 days. A student's email is shown only after the referrer accepts, and a referrer's email is never shown.
+Blocks and report pauses survive deleting the account. While someone is not approved, they cannot see or answer student requests.
+
+Students can have 3 unanswered requests at a time. Requests close after 7 days. Students can send 8 requests a day and ask one person twice a week. A student's email is shown only after the referrer accepts, their resume is hidden again after a decline, and a referrer's email is never shown.
 
 ## Run it
 
@@ -29,9 +31,16 @@ npm run dev
 
 No keys are needed locally: `npm run dev` uses an in-process Postgres (emptied on restart) and a pretend mailbox at `/__mail`.
 
-- `npm test`: feed parser, sign-in and referral rules
+- `npm test`: feed parser, sign-in, referral rules, and `security.test.js`, where each test plays an attacker
 - `npm run build`: type-check and production build
 - `npm run lint`
+
+## Security rules to keep
+
+- Never list a referrer or show a student's details without the `LISTED` check in `server/referrals.js`.
+- Quote people's words in emails only through `quoted()`, which removes links.
+- Raise `SCHEMA_VERSION` in `server/db.js` when tables change, and keep changes compatible with the live version.
+- The Content-Security-Policy in `vercel.json` refuses inline scripts and other sites. Add a source there only when a feature needs it.
 
 ## Deploy on Vercel
 

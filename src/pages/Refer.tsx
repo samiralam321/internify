@@ -36,6 +36,12 @@ function Profile({ me, onDone }: { me: Me; onDone: () => void }) {
   );
 }
 
+/** Shows where a student's link leads before it is opened. */
+function Outside({ href, children }: { href: string; children: string }) {
+  const host = URL.canParse(href) ? new URL(href).hostname.replace(/^www\./, '') : '';
+  return <a className="btn small" href={href} target="_blank" rel="noopener noreferrer nofollow">{children}{host && <span className="muted host">{host}</span>}</a>;
+}
+
 function Incoming({ q, now }: { q: InboxRequest; now: number }) {
   const { reload } = useReferrals();
   const { busy, error, run } = useAction();
@@ -46,11 +52,11 @@ function Incoming({ q, now }: { q: InboxRequest; now: number }) {
     <li className="item">
       <header><h3>{s.name} for {q.jobTitle}</h3><span className="muted">{ago(q.createdAt, now)}{q.status === 'sent' && `. ${closes(q.expiresAt, now)}`}</span></header>
       <p className="muted">{s.college}, batch of {s.batch}</p>
-      <blockquote>{q.note}</blockquote>
+      {q.note && <blockquote>{q.note}</blockquote>}
       <div className="actions">
-        <a className="btn small" href={s.resumeUrl} target="_blank" rel="noopener noreferrer">Resume</a>
-        {s.profileUrl && <a className="btn small" href={s.profileUrl} target="_blank" rel="noopener noreferrer">Profile</a>}
-        <a className="btn small" href={q.jobUrl} target="_blank" rel="noopener noreferrer">Job opening</a>
+        {s.resumeUrl && <Outside href={s.resumeUrl}>Resume</Outside>}
+        {s.profileUrl && <Outside href={s.profileUrl}>Profile</Outside>}
+        {s.resumeUrl && <Outside href={q.jobUrl}>Job opening</Outside>}
         {q.studentEmail && <a className="textlink" href={`mailto:${q.studentEmail}`}>{q.studentEmail}</a>}
       </div>
       {(q.status === 'sent' || q.status === 'accepted') && <>
@@ -79,7 +85,7 @@ function Desk({ me }: { me: Me }) {
   return (
     <div className="split">
       <div className="stack wide">
-        {r.review === 'pending' && <p className="note">Your mailbox is confirmed. We are checking {r.domain} by hand before listing you, and will email you.</p>}
+        {r.review === 'pending' && <p className="note">Your mailbox is confirmed. A person checks this badge before you are listed, and we email you when it is done. Student requests stay hidden until then.</p>}
         {r.review === 'blocked' && <p className="note bad">You are not listed because we could not confirm this profile, or students reported it.</p>}
         {!r.fresh && <p className="note bad">It has been over 90 days since you confirmed your mailbox. Sign out and sign in again to be listed.</p>}
         {groups.map((g) => (g.list.length > 0 || g.empty) && <section key={g.title}><h2>{g.title}</h2>{g.list.length ? <ul style={{ marginTop: '1rem' }}>{g.list.map((q) => <Incoming key={q.id} q={q} now={now} />)}</ul> : <p className="muted" style={{ marginTop: '0.75rem' }}>{g.empty}</p>}</section>)}

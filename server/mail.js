@@ -22,6 +22,12 @@ const config = () => {
 };
 export const hasMailer = () => Boolean(injected || (config().user && config().pass));
 
+export const siteUrl = () => (process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:5173')).replace(/\/$/, '');
+
+/** Words typed by a person, made safe to quote in our emails: links are taken out so nobody can send theirs under our name. */
+export const quoted = (/** @type {string} */ s) =>
+  s.replace(/(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/\S*/gi, '[link removed]');
+
 const escapeHtml = (/** @type {string} */ s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** @param {Mail} mail */
@@ -31,7 +37,7 @@ export async function sendMail(mail) {
   const { user, pass, host, port } = config();
   transport ??= nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass }, connectionTimeout: 8000, socketTimeout: 10_000 });
   const body = escapeHtml(clean.text)
-    .replace(/https?:\/\/[^\s&]+/g, (u) => `<a href="${u}" style="color:#12131a">${u}</a>`)
+    .replace(/https?:\/\/[^\s&]+/g, (u) => (u === siteUrl() || u.startsWith(`${siteUrl()}/`) ? `<a href="${u}" style="color:#12131a">${u}</a>` : u))
     .replace(/\n/g, '<br>');
   await transport.sendMail({
     from: { name: 'Internify', address: process.env.MAIL_FROM || user },
