@@ -9,7 +9,17 @@ let transport = null;
 /** Used by local development and tests to capture mail instead of sending it. */
 export function setMailer(/** @type {typeof injected} */ fn) { injected = fn; }
 
-const config = () => ({ user: process.env.SMTP_USER || '', pass: process.env.SMTP_PASS || '', host: process.env.SMTP_HOST || 'smtp.gmail.com', port: Number(process.env.SMTP_PORT || 465) });
+const config = () => {
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const pass = (process.env.SMTP_PASS || '').trim();
+  return {
+    user: (process.env.SMTP_USER || '').trim(),
+    // Google shows app passwords in groups of four; the spaces are not part of them.
+    pass: host === 'smtp.gmail.com' ? pass.replace(/\s+/g, '') : pass,
+    host,
+    port: Number(process.env.SMTP_PORT || 465),
+  };
+};
 export const hasMailer = () => Boolean(injected || (config().user && config().pass));
 
 const escapeHtml = (/** @type {string} */ s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
