@@ -75,7 +75,8 @@ self.addEventListener('push', (event) => {
       icon: '/icons/icon-192.png',
       badge: '/icons/badge.png',
       // A reminder must not replace the news about roles, or the other way round.
-      tag: news.tag === 'tracker' ? 'tracker' : 'roles',
+      tag: ['tracker', 'test'].includes(news.tag) ? news.tag : 'roles',
+      vibrate: [120, 60, 120],
       renotify: true,
       data: { url: typeof news.url === 'string' && /^\/(?!\/)/.test(news.url) ? news.url : '/' },
     }),

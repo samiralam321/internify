@@ -3,7 +3,8 @@
 name: Check for new roles
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    # GitHub often runs this hours late, so a separate timer opens the same address. This is the spare.
+    - cron: '4-59/10 * * * *'
   workflow_dispatch:
 permissions: {}
 concurrency: check-roles
@@ -12,5 +13,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      # The first request may answer with a saved copy while the site reads the sources again.
-      - run: curl --fail --silent --show-error --max-time 40 --retry 2 --output /dev/null https://internify-campus.vercel.app/api/jobs
+      - run: curl --fail --silent --show-error --max-time 40 --retry 2 --output /dev/null https://internify-campus.vercel.app/api/jobs?check=1
