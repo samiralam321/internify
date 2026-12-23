@@ -152,6 +152,7 @@ test('a missing skill is something to learn, never something to claim', () => {
   // The first two are what the real model wrote.
   for (const bad of ['Mention that your Go queue service exposes a REST API and uses JSON.', 'Add a line describing how you use AI coding assistants in your projects.', 'Add a brief note about communicating in English.', '']) assert.match(step(bad).step, /^If you have done this/, bad);
   for (const fine of ['Add a small REST API to one of your projects.', 'Write tests for your queue service.', 'Practise data structures every day for a month.', 'Put your app in a Docker container.']) assert.equal(step(fine).step, fine);
+  assert.deepEqual(checked({ ...GOOD, tips: ['Mention in the internship description that you used Git for version control', 'Emphasize that the bus tracking app won a hackathon'] }, RESUME).tips, ['Emphasize that the bus tracking app won a hackathon']);
   assert.equal(step('x').need, 'REST APIs');
   assert.deepEqual(checked({ ...GOOD, tips: ['Add a short bullet stating you used Git for version control in your projects.', 'If you used any AI coding assistants, mention them.'] }, RESUME).tips, ['If you used any AI coding assistants, mention them.']);
 });
