@@ -8,6 +8,7 @@ import { Link } from '../lib/router';
 import { asItem, batchText, KIND, payText } from '../lib/role';
 import { track, untrack, useTracker } from '../lib/tracker';
 import type { LiveRole } from '../types/live';
+import { FitCheck } from './FitCheck';
 import { Mark } from './Mark';
 
 interface Props {
@@ -55,6 +56,7 @@ export function RoleDetail({ role, batch, now, helpers }: Props) {
         </dl>
         {fit(role, batch) === 'unknown' && <p className="note">The post does not say which batches can apply. Check the company’s page first.</p>}
         {!role.official && <p className="note">This link does not go to the company’s own site, and whoever shared it may earn from it. Never pay a fee to apply.</p>}
+        {role.kind !== 'challenge' && <FitCheck key={role.id} id={role.id} title={role.title} />}
         <div className="actions">
           <button type="button" className="btn small" aria-pressed={Boolean(saved)} onClick={() => { tick(); if (saved) untrack(role.id); else track(item, 'saved'); }}>
             <Bookmark size={16} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />{saved ? 'In your tracker' : 'Save'}

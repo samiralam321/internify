@@ -1,5 +1,6 @@
 import { ArrowUpRight, ChevronRight, CircleSlash, Handshake, RotateCcw, Trash2 } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
+import { FitCheck } from '../components/FitCheck';
 import { Backup, Reminders } from '../components/Keep';
 import { Mark } from '../components/Mark';
 import { Sheet } from '../components/Sheet';
@@ -176,6 +177,7 @@ function Details({ entry, now, onStage }: { entry: Entry; now: number; onStage: 
           {job && <div><dt>Batch</dt><dd>{batchText(job)}</dd></div>}
           {item.deadline && <div className="full"><dt>Last date</dt><dd className={soon ? 'soon' : undefined}>{shortDate(item.deadline)}{item.stage === 'saved' && !item.ended && entry.left >= 0 && !text.endsWith(shortDate(item.deadline)) && `. ${text}`}</dd></div>}
         </dl>}
+        {item.stage === 'saved' && !item.ended && job?.kind !== 'challenge' && <FitCheck key={item.id} id={item.id} title={item.title} />}
         <div className="actions">
           {!item.ended && job?.company && job.kind !== 'challenge' && <Link className="btn small" to={`/referrals?role=${job.id}`}><Handshake size={16} aria-hidden="true" />Get referred</Link>}
           {item.ended && <button type="button" className="btn small" onClick={() => { tick(); put({ ...item, ended: null }); }}><RotateCcw size={16} aria-hidden="true" />Still in the running</button>}

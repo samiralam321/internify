@@ -138,7 +138,7 @@ const STARTER = /\b(trainee|new grad(uate)?s?|graduate|freshers?|campus|universi
 const SENIOR = /\b(senior|sr|staff|principal|lead|leader|manager|director|head|vp|vice president|architect|chief|expert|partner|ii|iii|iv|v|l[3-9]|[2-9])\b/i;
 const HIRES_OTHERS = /\b(recruiter|recruiting|recruitment|talent|university relations|programs?)\b/i;
 
-const plain = (/** @type {string} */ html) =>
+export const plain = (/** @type {string} */ html) =>
   decodeEntities(decodeEntities(html).replace(/<(br|\/p|\/li|\/div|\/h\d)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ')).normalize('NFKC').replace(/[ \t]+/g, ' ');
 
 /** The lowest number of years of experience a description asks for, or null. */
