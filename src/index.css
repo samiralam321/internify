@@ -413,6 +413,8 @@ blockquote { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--wa
 
 .ask { position: fixed; left: 50%; bottom: 1.25rem; translate: -50% 0; z-index: 40; width: min(100% - 2rem, 36rem); padding: 1rem 1.125rem; border-radius: 1rem; background: var(--ink); color: var(--paper); box-shadow: var(--shadow); display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
 .ask .btn { border-color: transparent; }
+/* Both use the same place: the question waits while a short message is there. */
+body:has(.snack) .ask { visibility: hidden; }
 @keyframes rise { from { transform: translateY(1.5rem); opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) { .ask, .fresh { animation: rise 0.4s var(--ease); } }
 

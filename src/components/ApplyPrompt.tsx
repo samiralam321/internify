@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { track, useTracker, type Tracked } from '../lib/tracker';
 import { onApply } from '../lib/applied';
+import { hush } from '../lib/snack';
 
 type Item = Omit<Tracked, 'stage' | 'at'>;
 
@@ -12,7 +13,7 @@ export function ApplyPrompt() {
   useEffect(() => onApply(setLeft), []);
   useEffect(() => {
     if (!left) return;
-    const back = () => { if (!document.hidden) { setAsk(left); setLeft(null); } };
+    const back = () => { if (!document.hidden) { hush(); setAsk(left); setLeft(null); } };
     document.addEventListener('visibilitychange', back);
     window.addEventListener('focus', back);
     return () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); };
