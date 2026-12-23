@@ -8,11 +8,16 @@ export function changePage(change: () => void) {
   if (!document.startViewTransition || !isPhone() || calm() || document.hidden) { change(); return; }
   const root = document.documentElement;
   root.classList.add('moving');
+  let done = false;
+  const once = () => { if (!done) { done = true; flushSync(change); } };
   const move = document.startViewTransition(async () => {
-    flushSync(change);
+    once();
     // A page opened for the first time needs a moment to appear.
-    await new Promise((done) => setTimeout(done, 30));
+    await new Promise((ready) => setTimeout(ready, 30));
   });
+  // The fade is a bonus: if the screen is not being drawn, the page opens without it.
+  setTimeout(() => { if (!done) { move.skipTransition(); once(); } }, 200);
+  move.ready.catch(() => { /* skipped */ });
   move.finished.catch(() => { /* a newer change took over */ }).finally(() => root.classList.remove('moving'));
 }
 
