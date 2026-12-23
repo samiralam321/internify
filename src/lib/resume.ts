@@ -1,8 +1,8 @@
-import type { Job } from '../../shared/fit.js';
+import type { Fit, Job } from '../../shared/fit.js';
 import { getJson } from './api';
 import { createStore } from './store';
 
-/** The student's resume as text. It stays on this device and is never sent anywhere. */
+/** The student's resume as text. It stays on this device, and is sent only for an AI check they start. */
 export interface Resume { text: string; at: string }
 
 export const MIN_RESUME = 200;
@@ -11,14 +11,36 @@ export const MIN_JOB = 200;
 const MAX_FILE = 5_000_000;
 const MAX_PAGES = 6;
 
+const isText = (v: unknown): v is string => typeof v === 'string';
+const isFit = (v: unknown): v is Fit => {
+  const f = v as Fit;
+  return ['strong', 'possible', 'stretch'].includes(f?.verdict) && isText(f.summary) && Array.isArray(f.warnings) && f.warnings.every(isText) && Array.isArray(f.tips) && f.tips.every(isText) &&
+    Array.isArray(f.matches) && f.matches.every((m) => isText(m?.need) && isText(m.quote)) && Array.isArray(f.gaps) && f.gaps.every((g) => isText(g?.need) && isText(g.step));
+};
 const resume = createStore<Resume | null>('internify:resume', null, (v): v is Resume | null => v === null || (typeof (v as Resume)?.text === 'string' && typeof (v as Resume).at === 'string'));
 export const useResume = resume.use;
-export const saveResume = (text: string) => resume.set({ text, at: new Date().toISOString() });
-export const forgetResume = () => resume.set(null);
+/** Answers from the AI for this resume, by role. A day has only a few checks, so they are kept. */
+const answers = createStore<Record<string, Fit>>('internify:ai', {}, (v): v is Record<string, Fit> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(isFit));
+export const useAnswers = answers.use;
+export const saveAnswer = (id: string, fit: Fit) => answers.set(Object.fromEntries([...Object.entries(answers.get()).filter(([k]) => k !== id), [id, fit]].slice(-30)));
+export function saveResume(text: string) {
+  resume.set({ text, at: new Date().toISOString() });
+  answers.set({});
+}
+export function forgetResume() {
+  resume.set(null);
+  answers.set({});
+}
 
 /** What each role asks for, kept until the page is closed. Null: its page cannot be read. */
 const jobs = new Map<string, Job | null>();
-export const keepJob = (id: string, job: Job) => jobs.set(id, job);
+const pasted = new Map<string, string>();
+export function keepJob(id: string, job: Job, text: string) {
+  jobs.set(id, job);
+  pasted.set(id, text);
+}
+/** The description the student pasted for this role, if any. */
+export const pastedJob = (id: string) => pasted.get(id);
 export async function getJob(id: string): Promise<Job | null> {
   const kept = jobs.get(id);
   if (kept !== undefined) return kept;

@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, test } from 'node:test';
+import { POST } from '../api/fit.js';
+import { resetFeedMemory } from '../server/feed.js';
+import { aiFit, checked, withoutContacts } from '../server/ai.js';
+import { forgetJobTexts } from '../server/jobtext.js';
+import { db, idOf, read, setup, signIn } from './helpers.js';
+
+const RESUME = `Ravi Kumar, ravi@example.com, +91 98765 43210, github.com/ravi-k
+B.Tech Computer Science, NIT Patna, graduating 2027, CGPA 8.4
+Built a queue service in Go used by 2,000 students. Skills: Go, SQL, React, Linux.
+Won a college hackathon with a bus tracking app written in Kotlin.`;
+const JOB = `We need a backend intern. ${'You will build services in Go and SQL with the platform team. '.repeat(10)}`;
+const GOOD = { readable: true, eligibility: null, verdict: 'strong', summary: 'You have what they ask for.', matches: [{ need: 'Go', quote: 'Built a queue service in Go' }, { need: 'AWS', quote: 'Three years of AWS' }], gaps: [{ need: 'Docker', must: false, step: 'Try it at https://evil.example today.' }], tips: ['Move the queue project to the top.'] };
+const role = { id: 'abc123abc123', title: 'Backend Intern', company: 'Acme', applyUrl: 'https://careers.acme.com/1', official: true, batches: [2027], openToAll: false, eligibility: null, location: 'Pune', kind: 'internship' };
+const BIG = 'openai/gpt-oss-120b';
+const SMALL = 'openai/gpt-oss-20b';
+
+/** What the pretend service was asked, and what it answers for each model. */
+let asked = [];
+let answers;
+const says = (body, finish = 'stop') => () => Response.json({ choices: [{ finish_reason: finish, message: { content: typeof body === 'string' || body === null ? body : JSON.stringify(body) } }], usage: { prompt_tokens: 900, completion_tokens: 300 } });
+const breaks = (status) => () => Response.json({ error: { message: 'secret detail' } }, { status });
+const realFetch = globalThis.fetch;
+const service = async (url, init) => {
+  if (url !== 'https://api.groq.com/openai/v1/chat/completions') return new Response('', { status: 404 });
+  const body = JSON.parse(init.body);
+  asked.push({ headers: init.headers, body, raw: init.body });
+  return (answers[body.model] ?? says(GOOD))();
+};
+
+before(async () => {
+  setup();
+  globalThis.fetch = service;
+  await signIn('warm@example.org'); // makes the tables
+  await db.query('insert into feed_copy (id, body) values (1, $1)', [JSON.stringify({ jobs: [role, { ...role, id: 'oldbatch0001', batches: [2025] }, { ...role, id: 'closedsite01', official: false }] })]);
+});
+after(() => { globalThis.fetch = realFetch; });
+beforeEach(async () => {
+  asked = []; answers = {}; forgetJobTexts(); resetFeedMemory();
+  delete process.env.AI_PER_DAY; delete process.env.AI_PER_STUDENT; delete process.env.GROQ_URL;
+  process.env.GROQ_API_KEY = 'test-key';
+  await db.query("delete from rate_limits where key like 'ai%'");
+});
+
+const send = async (body, cookie, headers = {}) => {
+  const res = await POST(new Request('http://localhost/api/fit', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', host: 'localhost', ...(cookie ? { cookie } : {}), ...headers } }));
+  return { status: res.status, body: await res.json() };
+};
+const userOf = async (email) => { await signIn(email); return { id: await idOf(email), email }; };
+const good = { id: role.id, resume: RESUME, job: JOB };
+
+test('sends no contact details, and keeps only matches that are in the resume', async () => {
+  const { status, body } = await send(good, await signIn('a@example.org'));
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.deepEqual(body.fit.matches, [{ need: 'Go', quote: 'Built a queue service in Go' }]);
+  assert.equal(body.left, 2);
+  assert.doesNotMatch(JSON.stringify(body), /evil\.example/);
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].body.model, BIG);
+  assert.equal(asked[0].body.response_format.json_schema.strict, true);
+  assert.equal(asked[0].headers.authorization, 'Bearer test-key');
+  assert.doesNotMatch(asked[0].raw, /ravi@example|98765|ravi-k|a@example\.org/);
+  assert.match(asked[0].raw, /CGPA 8\.4.*2,000 students/s);
+});
+
+test('is refused without a sign-in, from another site, without a key, and with bad input', async () => {
+  const cookie = await signIn('b@example.org');
+  assert.equal((await send(good)).status, 401);
+  assert.equal((await send(good, cookie, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await send({ ...good, resume: 'short' }, cookie)).status, 400);
+  assert.equal((await send({ ...good, resume: { a: 1 } }, cookie)).status, 400);
+  assert.equal((await send({ ...good, id: "x' or 1=1" }, cookie)).status, 400);
+  assert.equal((await send({ ...good, resume: 'x'.repeat(100_000) }, cookie)).status, 413);
+  assert.equal((await read()).ai, true);
+  delete process.env.GROQ_API_KEY;
+  assert.equal((await send(good, cookie)).status, 503);
+  assert.equal((await read()).ai, false);
+  assert.equal(asked.length, 0);
+});
+
+test('each student and the whole site have a daily limit, also when pressed many times at once', async () => {
+  const cookie = await signIn('c@example.org');
+  const many = await Promise.all(Array.from({ length: 8 }, () => send(good, cookie)));
+  assert.deepEqual([many.filter((r) => r.status === 200).length, many.filter((r) => r.status === 429).length, asked.length], [3, 5, 3]);
+  process.env.AI_PER_DAY = '4';
+  const other = await signIn('d@example.org');
+  assert.equal((await send(good, other)).status, 200);
+  assert.match((await send(good, other)).body.error, /All free AI checks/);
+  assert.equal(asked.length, 4);
+});
+
+test('the second model answers when the first is busy or unclear', async () => {
+  const user = await userOf('e@example.org');
+  for (const bad of [breaks(429), breaks(503), breaks(413), says('not json'), says(null), says(GOOD, 'length'), says({ ...GOOD, matches: [] }), () => { throw new TypeError('fetch failed'); }]) {
+    asked = []; answers = { [BIG]: bad };
+    await db.query("delete from rate_limits where key like 'ai%'");
+    assert.equal((await aiFit(db, user, good, '1.1.1.1')).fit.verdict, 'strong');
+    assert.deepEqual(asked.map((a) => a.body.model), [BIG, SMALL]);
+  }
+});
+
+test('a check without an answer is not counted, and errors tell nothing private', async () => {
+  const user = await userOf('f@example.org');
+  const logs = [];
+  const { error, log } = console;
+  console.error = (...a) => logs.push(a.join(' ')); console.log = console.error;
+  try {
+    for (const [bad, tries] of [[breaks(429), 2], [breaks(401), 1], [breaks(403), 1], [says('{'), 2]]) {
+      asked = []; answers = { [BIG]: bad, [SMALL]: bad };
+      await assert.rejects(aiFit(db, user, good, '1.1.1.2'), (err) => err.status === 503 && !/secret|key/i.test(err.message));
+      assert.equal(asked.length, tries);
+      assert.equal((await db.query('select n from rate_limits where key = $1', [`ai:${user.id}`])).rows[0].n, 0);
+    }
+    answers = { [BIG]: says({ ...GOOD, readable: false }) };
+    await assert.rejects(aiFit(db, user, good, '1.1.1.2'), (err) => err.status === 422);
+  } finally { Object.assign(console, { error, log }); }
+  assert.doesNotMatch(logs.join('\n'), /Ravi|queue service|test-key|secret/);
+});
+
+test('asks for the job text when it cannot be read, without calling the AI', async () => {
+  const user = await userOf('g@example.org');
+  for (const id of ['closedsite01', role.id, 'notinthelist']) assert.deepEqual(await aiFit(db, user, { id, resume: RESUME }, '1.1.1.3'), { need: 'job' });
+  assert.equal(asked.length, 0);
+});
+
+test('the fixed rules decide the batch, whatever the model says', async () => {
+  const user = await userOf('h@example.org');
+  const { fit } = await aiFit(db, user, { ...good, id: 'oldbatch0001' }, '1.1.1.4');
+  assert.equal(fit.verdict, 'stretch');
+  assert.match(fit.warnings[0], /2025 graduates, and your resume says 2027/);
+});
+
+test('long texts stay inside the free plan, and keys may have stray spaces', async () => {
+  process.env.GROQ_API_KEY = ' test-key\n';
+  const user = await userOf('i@example.org');
+  await aiFit(db, user, { id: role.id, resume: `${RESUME} ${'Go and SQL projects. '.repeat(900)}`, job: JOB.repeat(20) }, '1.1.1.5');
+  const { messages, max_completion_tokens: max } = asked[0].body;
+  // About four characters are one token.
+  assert.ok(messages.reduce((n, m) => n + m.content.length, 0) / 4 + max < 7000);
+  assert.equal(asked[0].headers.authorization, 'Bearer test-key');
+});
+
+test('unsupported praise is not shown, and ordinary numbers are kept', () => {
+  assert.equal(checked({ ...GOOD, verdict: 'perfect' }, RESUME), null);
+  assert.equal(checked({ ...GOOD, eligibility: 'It is for 2026 graduates.' }, RESUME).verdict, 'stretch');
+  assert.equal(checked(null, RESUME), null);
+  assert.equal(checked({ ...GOOD, tips: ['Same', 'Same'] }, RESUME).tips.length, 1);
+  for (const keep of ['2023 - 2027', 'CGPA 8.45, 92.6%', '10,000 users', 'Jan 2024 to Mar 2025']) assert.equal(withoutContacts(keep), keep);
+  for (const drop of ['9876543210', '+91-98765-43210', '(+91) 98765 43210', '098765 43210']) assert.match(withoutContacts(drop), /phone/);
+});
