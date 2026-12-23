@@ -7,7 +7,7 @@ const MAX_PAGE = 2_000_000;
 const MAX_TEXT = 12_000;
 const MIN_TEXT = 400;
 const KEEP_MS = 60 * 60_000;
-/** Leaves the rest of the server's minute for the comparison itself. */
+/** Nobody waits longer than this for a slow job site. */
 const PATIENCE_MS = 9_000;
 
 /** @typedef {{id: string, title: string, company: string | null, applyUrl: string, official: boolean, batches: number[], openToAll: boolean, eligibility: string | null, location: string | null, kind: string}} Role */

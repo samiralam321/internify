@@ -1,69 +1,57 @@
 import { Check, FileText, Minus } from 'lucide-react';
-import { useId, useState } from 'react';
-import { post, useAction, useReferrals } from '../lib/api';
-import { ago, useNow } from '../lib/format';
-import { MAX_RESUME, MIN_RESUME, forgetResume, readPdf, saveFit, saveResume, useFits, useResume, type Fit, type SavedFit } from '../lib/resume';
+import { useEffect, useId, useState } from 'react';
+import type { Fit } from '../../shared/fit.js';
+import { message, useAction } from '../lib/api';
+import { MAX_RESUME, MIN_JOB, MIN_RESUME, forgetResume, getJob, keepJob, readPdf, saveResume, useResume } from '../lib/resume';
 import { say } from '../lib/snack';
-import { SignIn } from './SignIn';
 
-const VERDICT = { strong: 'Strong fit', possible: 'Possible fit', stretch: 'A stretch' };
+const VERDICT = { strong: 'Strong fit', possible: 'Possible fit', stretch: 'A stretch', unclear: 'Hard to tell' };
+const NONE: number[] = [];
 
-/** "Am I a good fit?" for one role. Nothing is sent until the student presses the button for it. */
-export function FitCheck({ id, title }: { id: string; title: string }) {
-  const { fit: on, me } = useReferrals();
+/** "Am I a good fit?" for one role. The resume is compared here, on the device. */
+export function FitCheck({ id, title, batches = NONE }: { id: string; title: string; batches?: number[] }) {
   const resume = useResume();
-  const saved = useFits()[id];
-  const now = useNow();
-  const { busy, error, run } = useAction();
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [needJob, setNeedJob] = useState(false);
-  const [job, setJob] = useState('');
-  const field = useId();
-  if (!on) return null;
+  const [step, setStep] = useState<'show' | 'resume' | 'job'>('show');
+  const [found, setFound] = useState<{ fit: Fit | null } | { error: string } | null>(null);
+  const [turn, setTurn] = useState(0);
+  const text = resume?.text;
+  // The two lists have the same years while the page is open, whatever the array.
+  const years = batches.join();
 
-  const check = () => run(async () => {
-    const answer = await post<{ fit: Fit; left: number } | { need: 'job' }>('/api/fit', { id, title, resume: resume?.text, ...(needJob && { job }) });
-    if ('need' in answer) { setNeedJob(true); return; }
-    // Kept even when the student has moved on to another role meanwhile.
-    saveFit(id, answer.fit);
-    setOpen(false);
-    setNeedJob(false);
-    say(answer.left ? `${answer.left} ${answer.left === 1 ? 'check' : 'checks'} left today` : 'That was your last check for today');
-  });
+  useEffect(() => {
+    if (!text) return undefined;
+    let current = true;
+    Promise.all([getJob(id), import('../../shared/fit.js')]).then(
+      ([job, { compare }]) => { if (current) setFound({ fit: job && compare(job, text, years ? years.split(',').map(Number) : []) }); },
+      (err: unknown) => { if (current) setFound({ error: message(err) }); },
+    );
+    return () => { current = false; };
+  }, [id, text, years, turn]);
 
+  const again = () => { setFound(null); setStep('show'); setTurn((n) => n + 1); };
   let body;
-  if (saved && !open) body = <Result saved={saved} old={Boolean(resume && resume.at > saved.at)} now={now} onAgain={() => setOpen(true)} />;
-  else if (!open) body = (
+  if (step === 'resume') body = <ResumeForm start={text ?? ''} onDone={again} onCancel={() => setStep('show')} />;
+  else if (!text) body = (
     <>
-      <p>See what in your resume matches this job, and what is missing.</p>
-      <button type="button" className="btn small" onClick={() => setOpen(true)}><FileText size={16} aria-hidden="true" />Check my fit</button>
+      <p>Add your resume once. Every role then shows what matches and what is missing. It is free, and your resume stays on this device.</p>
+      <button type="button" className="btn small" onClick={() => setStep('resume')}><FileText size={16} aria-hidden="true" />Add my resume</button>
     </>
   );
-  else if (!resume || editing) body = <ResumeForm start={resume?.text ?? ''} onDone={() => setEditing(false)} onCancel={() => { if (editing) setEditing(false); else setOpen(false); }} />;
-  else if (!me) body = (
+  else if (!found) body = <p role="status">Reading the job page…</p>;
+  else if ('error' in found) body = (
     <>
-      <p>Sign in, so every student gets a fair number of free checks.</p>
-      <SignIn prefix="fit-" hint="We send a 6-digit code. There is no password." />
+      <p className="note bad" role="alert">{found.error}</p>
+      <button type="button" className="btn small" onClick={again}>Try again</button>
     </>
   );
+  else if (!found.fit || step === 'job') body = <JobForm id={id} title={title} onDone={again} onCancel={found.fit ? () => setStep('show') : undefined} />;
   else body = (
     <>
-      {needJob && (
-        <div className="field">
-          <label htmlFor={field}>Paste the job description</label>
-          <textarea id={field} className="input" value={job} maxLength={12_000} onChange={(e) => setJob(e.target.value)} />
-          <span className="hint">We could not read it from the job page. Open the job with Apply, copy the description, and paste it here.</span>
-        </div>
-      )}
-      <p>Your resume text and this job go to Claude, an AI by Anthropic. We do not store your resume.</p>
-      {error && <p className="note bad" role="alert">{error}</p>}
+      <Result fit={found.fit} />
       <div className="actions">
-        <button type="button" className="btn small solid" disabled={busy || (needJob && job.trim().length < 200)} onClick={() => void check()}>{busy ? 'Comparing…' : 'Compare now'}</button>
-        {!busy && <button type="button" className="btn small" onClick={() => setEditing(true)}>Change resume</button>}
-        {!busy && <button type="button" className="btn small" onClick={() => { forgetResume(); setOpen(false); say('Resume removed from this device'); }}>Remove resume</button>}
+        <button type="button" className="btn small" onClick={() => setStep('resume')}>Change resume</button>
+        {found.fit.verdict === 'unclear' && <button type="button" className="btn small" onClick={() => setStep('job')}>Paste the job description</button>}
       </div>
-      <p className="wait" role="status">{busy && 'This can take up to a minute. You can keep browsing.'}</p>
     </>
   );
   return <section className="fitcheck" aria-label="Am I a good fit?"><h3>Am I a good fit?</h3>{body}</section>;
@@ -84,29 +72,48 @@ function ResumeForm({ start, onDone, onCancel }: { start: string; onDone: () => 
       </div>
       {error && <p className="note bad" role="alert">{error}</p>}
       <div className="field">
-        <label htmlFor={field}>{size ? 'This text is used' : 'Or paste your resume text'}</label>
+        <label htmlFor={field}>{size ? 'Your resume text' : 'Or paste your resume text'}</label>
         <textarea id={field} className="input" value={text} maxLength={MAX_RESUME} onChange={(e) => setText(e.target.value)} />
-        <span className="hint">{size > 0 && size < MIN_RESUME ? 'Add a little more, such as your skills and projects.' : 'The PDF stays on this device. Remove anything you do not want to share. Emails and phone numbers are never sent.'}</span>
+        <span className="hint">{size > 0 && size < MIN_RESUME ? 'Add a little more, such as your skills and projects.' : 'It stays on this device. We never receive it.'}</span>
       </div>
       <div className="actions">
         <button className="btn small solid" disabled={busy || size < MIN_RESUME}>Use this resume</button>
         <button type="button" className="btn small" onClick={onCancel}>Cancel</button>
+        {start && <button type="button" className="btn small" onClick={() => { forgetResume(); onCancel(); say('Resume removed from this device'); }}>Remove resume</button>}
       </div>
     </form>
   );
 }
 
-function Result({ saved: { fit, at }, old, now, onAgain }: { saved: SavedFit; old: boolean; now: number; onAgain: () => void }) {
+function JobForm({ id, title, onDone, onCancel }: { id: string; title: string; onDone: () => void; onCancel?: () => void }) {
+  const [text, setText] = useState('');
+  const { busy, run } = useAction();
+  const field = useId();
+  return (
+    <form className="form" onSubmit={(e) => { e.preventDefault(); void run(async () => { keepJob(id, (await import('../../shared/fit.js')).readJob(text, title)); onDone(); }); }}>
+      <div className="field">
+        <label htmlFor={field}>Paste the job description</label>
+        <textarea id={field} className="input" value={text} maxLength={15_000} onChange={(e) => setText(e.target.value)} />
+        <span className="hint">{onCancel ? 'Copy the full description from the job page and paste it here.' : 'We cannot read this job page. Open it with Apply, copy the description and paste it here.'}</span>
+      </div>
+      <div className="actions">
+        <button className="btn small solid" disabled={busy || text.trim().length < MIN_JOB}>Compare</button>
+        {onCancel && <button type="button" className="btn small" onClick={onCancel}>Cancel</button>}
+      </div>
+    </form>
+  );
+}
+
+function Result({ fit }: { fit: Fit }) {
   return (
     <div className="fitresult">
       <p className={`verdict ${fit.verdict}`}>{VERDICT[fit.verdict]}</p>
       <p>{fit.summary}</p>
-      {fit.eligibility && <p className="note"><b>Check if you can apply.</b> {fit.eligibility}</p>}
+      {fit.warnings.length > 0 && <p className="note"><b>Check if you can apply.</b> {fit.warnings.join(' ')}</p>}
       {fit.matches.length > 0 && <><h4>What matches</h4><ul>{fit.matches.map((m) => <li key={m.need}><Check size={18} aria-hidden="true" /><div><b>{m.need}</b><p>Your resume says “{m.quote}”</p></div></li>)}</ul></>}
       {fit.gaps.length > 0 && <><h4>What is missing</h4><ul>{fit.gaps.map((g) => <li key={g.need}><Minus size={18} aria-hidden="true" /><div><b>{g.need}{g.must && <span> Required</span>}</b><p>{g.step}</p></div></li>)}</ul></>}
       {fit.tips.length > 0 && <><h4>Improve your resume for this job</h4><ul className="plain">{fit.tips.map((t) => <li key={t}>{t}</li>)}</ul></>}
-      <p className="hint">Checked {ago(at, now)}{old && ' with your earlier resume'}. AI can be wrong, so read the job page before you decide.</p>
-      <button type="button" className="btn small" onClick={onAgain}>Check again</button>
+      <p className="hint">This compares skill names, so it can miss things. Read the job page before you decide.</p>
     </div>
   );
 }
