@@ -22,13 +22,11 @@ export interface LiveRole {
   official: boolean;
   postedAt: string;
   firstPostedAt: string;
-  channel: string;
-  postUrl: string;
 }
 
 export interface Feed {
   fetchedAt: string;
-  sources: { channel: string; ok: boolean; latestPostAt: string | null; roles: number }[];
+  sources: { ok: boolean; latestPostAt: string | null; roles: number }[];
   jobs: LiveRole[];
 }
 

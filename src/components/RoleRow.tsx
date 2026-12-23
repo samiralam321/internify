@@ -81,10 +81,10 @@ export function RoleRow({ role, batch, now, isNew, open, onToggle, helpers }: Pr
             {role.deadline && <div><dt>Last date</dt><dd>{shortDate(role.deadline)}</dd></div>}
             {role.rewards && <div><dt>Rewards</dt><dd>{role.rewards}</dd></div>}
             <div><dt>Apply opens</dt><dd>{role.applyHost}{role.official ? ', the company’s own site or hiring system' : ', a third-party page'}</dd></div>
-            <div><dt>Found on</dt><dd><a className="textlink" href={role.postUrl} target="_blank" rel="noopener noreferrer">{role.channel} on Source</a>, first posted {shortDate(role.firstPostedAt)}</dd></div>
+            <div><dt>First posted</dt><dd>{shortDate(role.firstPostedAt)}</dd></div>
           </dl>
           {fit(role, batch) === 'unknown' && <p className="muted">The post does not say which batches can apply. Check the company’s page first.</p>}
-          {!role.official && <p className="muted">This link does not go to the company’s own site, and the channel may earn from it. Never pay a fee to apply.</p>}
+          {!role.official && <p className="muted">This link does not go to the company’s own site, and whoever shared it may earn from it. Never pay a fee to apply.</p>}
           <div><button type="button" className="btn small" onClick={() => void share()}><Share2 size={16} aria-hidden="true" />{shared ? 'Link copied' : 'Share this role'}</button></div>
         </div>
       )}

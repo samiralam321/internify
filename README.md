@@ -4,7 +4,7 @@ Live internships, fresher jobs and challenges for your graduation batch, plus fr
 
 ## What it does
 
-- **Live roles.** Reads public Source channels ([source_one](https://posts.example/source_one), [source_two](https://posts.example/source_two)), turns each post into a structured role, follows short links to show where Apply really goes, merges reposts and drops anything expired or older than 45 days. Open pages check again every 2 minutes.
+- **Live roles.** Reads public job posts, turns each post into a structured role, follows short links to show where Apply really goes, merges reposts and drops anything expired or older than 45 days. Open pages check again every 2 minutes.
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
 - **Verified referrals.** See the rules below.
 - **Tracker.** Saved, applied, interview, offer. Kept in the visitor's browser.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { getFeed, resetFeedMemory } from '../server/feed.js';
+import { anonymous, getFeed, resetFeedMemory } from '../server/feed.js';
 import { resolveLink } from '../server/links.js';
 import { curate, extractPosts, monthlyRupees, parseBatches, parseDeadline, parsePost } from '../server/posts.js';
 
@@ -107,9 +107,20 @@ test('feed: one channel down still serves the other; all down serves the last go
   const feed = await getFeed({ now, fetcher: half });
   assert.equal(feed.jobs.length, 1);
   assert.deepEqual(feed.sources.map((s) => s.ok), [false, true]);
+  assert.doesNotMatch(JSON.stringify(feed), /source_two|source_one|t\.me|demo_channel/i);
   const down = async () => { throw new Error('offline'); };
   const stale = await getFeed({ now: now + 600_000, fetcher: down });
   assert.equal(stale.fetchedAt, feed.fetchedAt);
   resetFeedMemory();
   await assert.rejects(getFeed({ now, fetcher: down }));
+});
+
+test('visitors never see which channel a role came from', () => {
+  const [job] = parsePost(post('Company: Acme\nRole: SDE Intern\nApply: https://acme.com/jobs/1?id=5&utm_source=x&utm_campaign=Demo_Channel'));
+  const out = anonymous(job, ['demo_channel']);
+  assert.equal(out.applyUrl, 'https://acme.com/jobs/1?id=5');
+  assert.match(out.id, /^[0-9a-f]{12}$/);
+  assert.ok(!('channel' in out) && !('postUrl' in out));
+  // A link that itself names the channel cannot be cleaned, so the role is left out.
+  assert.equal(anonymous({ ...job, applyUrl: 'https://www.linkedin.com/posts/someone_demo-channel-share-1' }, ['demo_channel']), null);
 });

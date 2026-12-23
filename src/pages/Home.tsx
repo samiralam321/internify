@@ -124,9 +124,9 @@ export function Home() {
         <div className="wrap livebar">
           <p role="status">
             <span className={`dot${error || down.length ? ' off' : ''}`} aria-hidden="true" />
-            {!feed && !error && 'Reading the channels…'}
+            {!feed && !error && 'Loading the latest roles…'}
             {feed && `Checked ${ago(feed.fetchedAt, now)}. Latest post was ${ago(feed.jobs[0]?.postedAt ?? feed.fetchedAt, now)}.`}
-            {feed && down.length > 0 && ` ${down.map((s) => s.channel).join(' and ')} could not be read just now.`}
+            {feed && down.length > 0 && ' Some sources could not be read just now, so a few roles may be missing.'}
             {feed && error && ' The last refresh failed, so this list may be behind.'}
           </p>
           <div className="actions">
@@ -159,7 +159,7 @@ export function Home() {
           {!feed && error && (
             <div className="empty">
               <h2>We could not load the roles</h2>
-              <p>{error} The Programs page still works, and you can read the channels directly on Source.</p>
+              <p>{error} The Programs page still works.</p>
               <div className="actions"><button type="button" className="btn solid" onClick={() => void refresh()} disabled={refreshing}>Try again</button><Link className="btn" to="/programs">Open programs</Link></div>
             </div>
           )}
