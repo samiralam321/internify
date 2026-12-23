@@ -7,7 +7,7 @@ Live internships, fresher jobs and challenges for your graduation batch, plus fr
 - **Live roles.** Reads public job posts, turns each post into a structured role, follows short links to show where Apply really goes, merges reposts and drops anything expired or older than 45 days. Open pages check again every 45 seconds.
 - **Real logos.** Each company's own logo, or its initials when we cannot be sure which company it is. See below.
 - **An app.** Installs from the browser on Android, iPhone, Windows and Mac, opens without a network, and can send an alert when a role for your batch appears.
-- **Straight from employers.** Reads the public job lists of about 90 companies and keeps the internships and fresher roles in India.
+- **Straight from employers.** Reads the public job lists of about 100 companies and keeps the internships and fresher roles in India.
 - **Closed jobs leave by themselves.** See below.
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
 - **Verified referrals.** See the rules below.
