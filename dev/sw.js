@@ -56,6 +56,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
     if (!url.pathname.startsWith('/api/')) event.respondWith(page(request));
+  } else if (url.pathname === '/manifest.webmanifest') {
+    // Android reads the app's name, icon and bar colour from here, so a saved copy is only for when there is no network.
+    event.respondWith(fetch(request, { cache: 'no-cache' }).catch(async () => (await inApp(url.pathname)) ?? Response.error()));
   } else if (url.pathname.startsWith('/logos/') || url.pathname === '/api/logo') {
     event.respondWith(picture(request));
   } else if (url.pathname.startsWith('/assets/') || FILES.includes(url.pathname)) {
