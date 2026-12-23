@@ -141,6 +141,12 @@ test('long texts stay inside the free plan, and keys may have stray spaces', asy
   assert.equal(asked[0].headers.authorization, 'Bearer test-key');
 });
 
+test('a tip never offers a line the student could not honestly write', () => {
+  const kept = (tip) => checked({ ...GOOD, tips: [tip] }, RESUME).tips.length === 1;
+  for (const bad of ['Add a short line like "Integrated REST API for real-time bus data" under that project.', 'Write “Led a team of 5” first.', "Add 'Deployed on AWS' to your skills.", 'Say "used by 9,000 students".']) assert.ok(!kept(bad), bad);
+  for (const fine of ['Move the bus tracking app to the top.', 'Start with "Built a queue service in Go used by 2,000 students".', "Put 'queue service' first, because it's backend work.", "Say what the app's users liked and what you'd change.", 'If your app used an API, say which one.']) assert.ok(kept(fine), fine);
+});
+
 test('unsupported praise is not shown, and ordinary numbers are kept', () => {
   assert.equal(checked({ ...GOOD, verdict: 'perfect' }, RESUME), null);
   assert.equal(checked({ ...GOOD, eligibility: 'It is for 2026 graduates.' }, RESUME).verdict, 'stretch');
