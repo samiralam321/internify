@@ -12,6 +12,7 @@ Live internships, fresher jobs and challenges for your graduation batch, plus an
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
 - **Referrals in three steps.** See below.
 - **Tracker.** Saved, applied, interview, offer. A phone shows one stage at a time, a wide screen shows four lanes you can drag between. Each role offers its next step, and moving or removing one can be undone. Kept in the visitor's browser, with an optional backup. See below.
+- **"Am I a good fit?"** Compares a resume with one role using Claude. Off until `ANTHROPIC_API_KEY` is set. See below.
 - **Yearly programs.** 47 curated programs with official links.
 
 ## How asking for a referral works
@@ -60,6 +61,15 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 - The backup is off until someone turns it on. `server/merge.js` joins two copies and is used by the page and the server: the newest change to each role wins, and removed roles are remembered for 180 days so an old copy cannot bring them back. `server/tracker.js` rebuilds every item field by field before storing it.
 - "Not selected" is the field `ended`, not a fifth stage, so an older open page can still read the list.
 - Reminders need alerts, not an account. `src/lib/reminders.ts` works out the times on the device, `remind` in `server/push.js` writes the words and sends them.
+
+## The fit check
+
+- It appears only when `ANTHROPIC_API_KEY` is set in the site's environment. Without it nothing is shown and nothing can be billed.
+- `src/lib/resume.ts` reads the PDF on the student's device. Only the text is sent, without emails and phone numbers, and the server (`server/fit.js`) neither stores nor logs it.
+- `server/jobtext.js` finds the job description from the role's id: the employer's hiring system first, then the job's own page. When a site does not allow it, the student pastes the text.
+- Every quote in the answer is looked up in the resume, and a match whose quote is not there is dropped.
+- Limits: `FIT_PER_STUDENT` (5 a day) and `FIT_PER_DAY` (100 a day for everyone together, which caps the bill). Set either to 0 to turn the check off. `FIT_MODEL` picks `claude-opus-5-6` (default), `claude-sonnet-5-6` or `claude-haiku-5-5`.
+- The tests talk to a pretend AI service, so they cost nothing.
 
 ## Updates and alerts
 

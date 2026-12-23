@@ -214,6 +214,27 @@ main { position: relative; overflow-x: clip; }
 .foot-actions .btn { flex: 1; min-height: 3rem; font-size: 1rem; }
 .roledetail dl, .detail dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.875rem 1.25rem; }
 .roledetail .full { grid-column: 1 / -1; }
+.fitcheck { display: grid; gap: 0.75rem; padding-block: 1.25rem; border-block: 1px solid var(--line); }
+.fitcheck h3 { font-family: inherit; font-stretch: normal; letter-spacing: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.35; }
+.fitcheck > p, .fitresult p { font-size: 0.9375rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.fitcheck > .btn { justify-self: start; }
+.fitcheck .note { color: var(--ink); }
+.fitcheck .note.bad { color: var(--bad); }
+.fitcheck .wait:empty { display: none; }
+.fitcheck .pick { cursor: pointer; }
+.fitcheck .pick:focus-within { outline: 2px solid var(--link); outline-offset: 2px; }
+.fitresult { display: grid; gap: 0.75rem; justify-items: start; }
+.fitresult .verdict { font-size: 1.25rem; font-weight: 750; line-height: 1.2; color: var(--ink); }
+.fitresult .verdict.strong { color: var(--link); }
+.fitresult h4 { margin-top: 0.5rem; font-family: inherit; font-stretch: normal; letter-spacing: 0; font-size: 0.9375rem; font-weight: 700; }
+.fitresult ul { width: 100%; display: grid; gap: 0.75rem; padding: 0; margin: 0; list-style: none; }
+.fitresult li { display: flex; gap: 0.625rem; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.fitresult li > div { min-width: 0; }
+.fitresult li svg { flex: none; margin-top: 0.1875rem; color: var(--link); }
+.fitresult li b { font-weight: 650; }
+.fitresult li b span { margin-left: 0.25rem; font-size: 0.8125rem; color: var(--bad); }
+.fitresult ul.plain { list-style: disc; padding-left: 1.25rem; }
+.fitresult ul.plain li { display: list-item; }
 .detail dl { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
 .roledetail dt, .detail dt { font-size: 0.875rem; color: var(--ink-2); }
 .roledetail dd, .detail dd { font-weight: 550; overflow-wrap: anywhere; }

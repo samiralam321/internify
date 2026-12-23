@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { merge } from '../../server/merge.js';
 import { act, message, useReferrals } from './api';
+import { forgetResume } from './resume';
 import { say } from './snack';
 import { createStore } from './store';
 import { copyOf, replaceAll, useGone, useTracker, type Gone, type Items } from './tracker';
@@ -63,12 +64,13 @@ export async function startWithAccount(owner: string) {
 }
 export const forgetBackup = () => { store.set(null); agreed = null; };
 
-/** Signs out. A backed-up tracker leaves this device too, so the next person does not find it. */
+/** Signs out. The resume and a backed-up tracker leave this device too, so the next person does not find it. */
 export async function signOut(everywhere = false) {
   const kept = store.get();
   let safe = false;
   if (kept) try { await sync(kept.owner); safe = store.get() !== null; } catch { /* it stays on the device */ }
   await act(everywhere ? 'logout.all' : 'logout');
+  forgetResume();
   if (!kept) return;
   if (safe) { forgetBackup(); replaceAll({ items: {}, gone: {} }); say('Signed out. Your tracker is safe in your account.'); } else say('Signed out. Your tracker is still on this device.');
 }
