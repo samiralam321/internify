@@ -134,12 +134,26 @@ function readFields(/** @type {string[]} */ lines) {
 const tidy = (/** @type {string} */ s) =>
   s.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').replace(/^[\s\d.)•:-]+(?=\p{L})/u, '').replace(/[\s:,.|-]+$/, '').trim();
 
+// Words that can stand before "hiring" without naming anyone.
+const NOT_A_COMPANY = /^(?:(?:we|we're|are|now|urgent(?:ly)?|immediate|mass|off|on|campus|remote|direct|walk-?in|multiple|many|top|big|tech|mnc|companies|company|startups?|freshers?|interns?|internships?|jobs?|new)\W*)+$/i;
+const CONTEST = /\b(hackathon|quiz|bootcamp|contest|challenge|scholarship|crucible|olympiad)\b/i;
+const CLOSED = /^\W*(?:(?:edit|update)\W+)?(?:(?:the )?(?:applications?|registrations?|form|link|role|job|position|hiring)\s+)?(?:(?:is|are|has been|now)\s+)*closed\W*$/i;
+
 function readHeadline(/** @type {string} */ line) {
   const head = tidy(line.replace(/,?\s*location\s*:.*$/i, '').replace(/\*/g, ''));
   let m = head.match(/^(.{2,60}?)\s+(?:is|are)\s+(?:now\s+)?hiring\b\s*(?:for\b)?\s*:?\s*(.*)$/i);
   if (m) return { company: m[1], role: m[2] };
   m = head.match(/^(.{3,100}?)\s+hiring\s+at\s+(.{2,60})$/i);
   if (m) return { company: m[2], role: m[1] };
+  // "Cisco Hiring Software Engineer", "Nasdaq Off Campus Hiring"
+  m = head.match(/^(.{2,60}?)\s+((?:(?:mass|off[- ]?campus|campus)\s+)*)hiring\b\s*:?\s*(.*)$/i);
+  if (m && (m[2] || m[3])) return { company: NOT_A_COMPANY.test(m[1]) ? '' : m[1], role: m[3] };
+  // "Goldman Sachs Summer Analyst Program". Contests are left alone: a company in their name may not be the host.
+  const words = head.split(' ');
+  for (let n = Math.min(3, words.length - 1); n > 0 && !CONTEST.test(head); n -= 1) {
+    const known = resolveCompany(words.slice(0, n).join(' '));
+    if (known.known) return { company: known.name, role: words.slice(n).join(' ') };
+  }
   return { company: '', role: head };
 }
 
@@ -150,8 +164,8 @@ export function parseBatches(text) {
 }
 
 function kindOf(/** @type {string} */ title, /** @type {string} */ pay, /** @type {boolean} */ isChallenge) {
-  if (isChallenge || /\b(hackathon|quiz|bootcamp|contest|challenge|scholarship|crucible|olympiad)\b/i.test(title)) return 'challenge';
-  if (/\b(intern|interns|internship|apprentice|apprenticeship|trainee)\b/i.test(title)) return 'internship';
+  if (isChallenge || CONTEST.test(title)) return 'challenge';
+  if (/\b(intern|interns|internship|apprentice|apprenticeship|trainee|student researcher|summer analyst)\b/i.test(title)) return 'internship';
   if (/\/\s*(hour|hr)\b|per hour/i.test(pay)) return 'contract';
   return 'fulltime';
 }
@@ -201,6 +215,11 @@ export function parsePost(post) {
   const structured = Boolean(f.company || f.role || f.challenge || head.company || f.batch || f.pay);
   if (!structured) return [];
 
+  // Channels edit a post to say "Closed". It then counts as past its last date,
+  // which also takes down the same opening posted elsewhere without a date.
+  const closed = lines.some((l) => CLOSED.test(l));
+  const listed = lines.filter((l) => /^[-•]\s*\p{L}/u.test(l));
+  const allInterns = listed.length > 0 && listed.every((l) => /\bintern/i.test(l));
   const multi = links.length > 1;
   const jobs = [];
   for (let k = 0; k < links.length; k += 1) {
@@ -222,7 +241,7 @@ export function parsePost(post) {
     if (!company && !isChallenge && !own.pay && !own.batch) continue;
     const batches = parseBatches(own.batch ?? '');
     const pay = own.pay ?? '';
-    const deadline = own.deadline
+    const deadline = closed ? post.postedAt : own.deadline
       ? parseDeadline(own.deadline, posted)
       : closingSoon ? new Date(posted.getTime() + DAY).toISOString() : null;
     jobs.push({
@@ -230,7 +249,7 @@ export function parsePost(post) {
       title: title.slice(0, 140),
       company: company?.name ?? null,
       companySlug: company?.slug ?? null,
-      kind: kindOf(title === 'Multiple roles' ? firstLine : `${title}`, pay, isChallenge),
+      kind: kindOf(title === 'Multiple roles' ? (allInterns ? 'intern' : firstLine) : title, pay, isChallenge),
       batches: batches.years,
       openToAll: batches.all,
       eligibility: own.batch ?? null,

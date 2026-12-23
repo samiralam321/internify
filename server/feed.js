@@ -3,7 +3,7 @@ import { mapLimit, resolveLink } from './links.js';
 import { curate, extractPosts, labelDestination, linkKey, parsePost } from './posts.js';
 
 /** Add a channel here (or in FEED_SOURCES) and its posts join the feed. */
-const DEFAULT_CHANNELS = 'source_one,source_two';
+const DEFAULT_CHANNELS = 'source_one,source_two,source_three';
 const PAGES_PER_CHANNEL = 3;
 const MAX_AGE_DAYS = 45;
 const FRESH_MS = 45_000;
