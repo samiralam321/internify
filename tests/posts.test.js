@@ -26,6 +26,28 @@ test('reads the labelled "Company / Role" format', () => {
   assert.equal(job.deadline, '2027-01-06T18:29:59.000Z');
 });
 
+test('reads the "X Hiring Y" format', () => {
+  const read = (headline, more = '') => parsePost(post(`${headline}:\n\nGraduation Year: 2027 / 2028\n\nStipend: 1.25L per month\nLocation: Bengaluru / Pune\n\nApply Link: https://a.example/1\n\nFollow on WhatsApp for more jobs: https://whatsapp.com/channel/abc${more}`))
+    .map((j) => [j.company, j.title, j.kind]);
+  assert.deepEqual(read('Amazon Hiring SDE Intern'), [['Amazon', 'SDE Intern', 'internship']]);
+  assert.deepEqual(read('American Express Hiring Analyst-Data Science'), [['American Express', 'Analyst-Data Science', 'fulltime']]);
+  assert.deepEqual(read('QualComm Mass Hiring Associate Software Engineer'), [['Qualcomm', 'Associate Software Engineer', 'fulltime']]);
+  assert.deepEqual(read('Nasdaq Off Campus Hiring', '\nRoles:\n- AI/ML Intern\n- Data Science Intern'), [['Nasdaq', 'Multiple roles', 'internship']]);
+  assert.deepEqual(read('Goldman Sachs Summer Analyst Program'), [['Goldman Sachs', 'Summer Analyst Program', 'internship']]);
+  assert.deepEqual(read('Companies Mass Hiring Software Engineering Intern through this contest'), [[null, 'Software Engineering Intern through this contest', 'challenge']]);
+  assert.deepEqual(read('Urgent Hiring for Java Developer'), [[null, 'Java Developer', 'fulltime']]);
+  assert.deepEqual(read('Microsoft Excel Bootcamp'), [[null, 'Microsoft Excel Bootcamp', 'challenge']]);
+});
+
+test('a post marked closed takes the opening down everywhere', () => {
+  const now = Date.parse(at) + 60_000;
+  const shut = parsePost(post('Heizen Hiring SDE:\nGraduation Year: 2027\nApply Link: https://heizen.work/sde\n\nEdit: Application Closed ❌'));
+  const other = parsePost(post('Heizen Is Hiring For SDE\nBatch: 2027\nLink: https://heizen.work/sde?utm_source=x', { messageId: 8 }));
+  assert.equal(curate(other, { now, maxAgeDays: 45 }).length, 1);
+  assert.equal(curate([...shut, ...other], { now, maxAgeDays: 45 }).length, 0);
+  assert.equal(curate(parsePost(post('Acme Hiring SDE:\nBatch: 2027\nNote: closed on Sundays\nLink: https://acme.com/1')), { now, maxAgeDays: 45 }).length, 1);
+});
+
 test('splits one post with several roles', () => {
   const jobs = parsePost(post('Micro1 Is Hiring For Multiple Role, Location: Remote\nBatch: 2025, 2026\nPay: $65 - $120/hour\n\n1. Frontend Engineer\nLink: https://a.example/1\n\n2. Backend Engineer\nLink: https://a.example/2'));
   assert.deepEqual(jobs.map((j) => j.title), ['Frontend Engineer', 'Backend Engineer']);
@@ -106,8 +128,8 @@ test('feed: one channel down still serves the other; all down serves the last go
   const now = Date.parse(at);
   const feed = await getFeed({ now, fetcher: half });
   assert.equal(feed.jobs.length, 1);
-  assert.deepEqual(feed.sources.map((s) => s.ok), [false, true]);
-  assert.doesNotMatch(JSON.stringify(feed), /source_two|source_one|t\.me|demo_channel/i);
+  assert.deepEqual(feed.sources.map((s) => s.ok), [false, true, false]);
+  assert.doesNotMatch(JSON.stringify(feed), /source_two|source_one|source_three|t\.me|demo_channel/i);
   const down = async () => { throw new Error('offline'); };
   const stale = await getFeed({ now: now + 600_000, fetcher: down });
   assert.equal(stale.fetchedAt, feed.fetchedAt);
@@ -149,7 +171,7 @@ test('a flood of visits causes one read, and a failure is not retried in a rush'
   const now = Date.parse(at);
   await Promise.all(Array.from({ length: 20 }, () => assert.rejects(getFeed({ now, fetcher: down }))));
   const first = calls;
-  assert.ok(first <= 4, `${first} calls`);
+  assert.ok(first <= 6, `${first} calls`);
   await assert.rejects(getFeed({ now: now + 5000, fetcher: down }));
   assert.equal(calls, first);
 });
