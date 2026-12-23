@@ -133,6 +133,7 @@ test('asks for the job text when it cannot be read, without calling the AI', asy
   const user = await userOf('g@example.org');
   for (const id of ['closedsite01', role.id, 'notinthelist']) assert.deepEqual(await aiFit(db, user, { id, resume: RESUME }, '1.1.1.3'), { need: 'job' });
   assert.equal(asked.length, 0);
+  assert.equal((await db.query('select 1 from rate_limits where key = $1', [`ai:${user.id}`])).rows.length, 0);
 });
 
 test('the fixed rules decide the batch, whatever the model says', async () => {
@@ -166,6 +167,13 @@ test('a missing skill is something to learn, never something to claim', () => {
   assert.deepEqual(checked({ ...GOOD, tips: ['Mention in the internship description that you used Git for version control', 'Emphasize that the bus tracking app won a hackathon'] }, RESUME).tips, ['Emphasize that the bus tracking app won a hackathon']);
   assert.equal(step('x').need, 'REST APIs');
   assert.deepEqual(checked({ ...GOOD, tips: ['Add a short bullet stating you used Git for version control in your projects.', 'If you used any AI coding assistants, mention them.'] }, RESUME).tips, ['If you used any AI coding assistants, mention them.']);
+});
+
+test('advice from the third model that takes things for granted is dropped', () => {
+  const tips = ['Expand your bus tracking app description to mention the API it called, the architecture pattern you used, and how you handled loading or error states.', 'Mention DSA practice briefly, such as a LeetCode count.', 'If you used any AI coding tool while building your projects, add one line about it.'];
+  assert.deepEqual(checked({ ...GOOD, tips }, RESUME).tips, [tips[2]]);
+  const step = 'Expand your queue service with a REST API.';
+  assert.equal(checked({ ...GOOD, gaps: [{ need: 'REST APIs', must: true, step }] }, RESUME).gaps[0].step, step);
 });
 
 test('what a resume cannot show is not called missing', () => {
