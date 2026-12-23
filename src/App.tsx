@@ -53,7 +53,7 @@ export function App() {
   useEffect(() => applyBatchColour(), []);
   useEffect(() => {
     // Fetch the other tabs once this one is settled, so they open at once.
-    const t = setTimeout(() => { for (const load of [LOAD.Referrals, LOAD.Programs, LOAD.Tracker]) load().catch(() => { /* tried again when opened */ }); }, 2500);
+    const t = setTimeout(() => { for (const load of [LOAD.Referrals, LOAD.Programs, LOAD.Tracker]) load().catch(() => { /* tried again when opened */ }); }, 600);
     return () => clearTimeout(t);
   }, []);
   useEffect(() => {
@@ -65,7 +65,7 @@ export function App() {
     <DataProvider>
       <Header />
       <main id="main" ref={main} tabIndex={-1} style={{ outline: 'none', minHeight: '70vh' }}>
-        <Guard key={path}><Suspense fallback={<div className="wrap page muted">Loading…</div>}>{page ? <page.Page /> : <NotFound />}</Suspense></Guard>
+        <Guard key={path}><Suspense fallback={<div className="band opening" role="status"><span className="sr">Loading</span></div>}>{page ? <page.Page /> : <NotFound />}</Suspense></Guard>
       </main>
       <Footer />
       <ApplyPrompt />

@@ -163,7 +163,11 @@ select.input { appearance: none; padding-right: 2.5rem; background-image: url("d
 .search { position: relative; flex: 1 1 12rem; }
 .search svg { position: absolute; left: 0.875rem; top: 50%; translate: 0 -50%; color: var(--ink-2); pointer-events: none; }
 .search .input { padding-left: 2.625rem; }
-.chips { display: flex; gap: 0.375rem; flex-wrap: wrap; }
+.chips { position: relative; display: flex; gap: 0.375rem; flex-wrap: wrap; }
+/* On Android, anything wider than the screen widens the page and pushes the bottom tabs out of view. */
+main { position: relative; overflow-x: clip; }
+/* Shown for the moment a page is being fetched, so the screen never flashes white. */
+.opening { min-height: 11rem; }
 .chip { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.5rem; padding: 0 0.8125rem; border-radius: 0.625rem; border: 1.5px solid var(--line); font-weight: 600; font-size: 0.875rem; white-space: nowrap; background: var(--raised); transition: border-color 0.16s, background-color 0.16s; }
 .chip:hover { border-color: var(--ink); }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
@@ -466,8 +470,8 @@ blockquote { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--wa
   .tabs .due { position: absolute; top: 0.25rem; left: 50%; margin-left: 0.5rem; }
   .section { padding-top: 3rem; }
 }
-/* The keyboard is open: typing needs the room more than the tabs do. */
-@media (max-width: 46rem) and (max-height: 30rem) and (pointer: coarse) { .tabs { display: none; } body { padding-bottom: 0; } }
+/* The tabs step aside only while someone is typing and the keyboard has taken the room. */
+@media (max-width: 46rem) and (max-height: 30rem) and (pointer: coarse) { body:has(input:not([type="radio"], [type="checkbox"]):focus, textarea:focus) .tabs { display: none; } }
 @media (max-width: 46rem) { html, body { overscroll-behavior-y: contain; } }
 @media (prefers-reduced-motion: no-preference) { .tabs a[aria-current] svg { animation: pill 0.24s var(--ease); } }
 @keyframes pill { from { clip-path: inset(0 32% round 1rem); } to { clip-path: inset(0 0 round 1rem); } }
