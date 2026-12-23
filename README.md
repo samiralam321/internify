@@ -76,8 +76,8 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 
 - A daily Vercel cron (10:00 in India) opens the feed too, so morning reminders go out even when GitHub is late.
 
-- `.github/workflows/check-roles.yml` opens the feed about every 5 minutes, so alerts go out when nobody is on the site. GitHub can run it late, and pauses it after 60 days without a commit.
-- `server/push.js` sends alerts: one message per device at most every 30 minutes, none from 22:00 to 08:00 India time. Only the live site sends them, never a preview.
+- Something must open `/api/jobs?check=1` every few minutes, so new roles are found and alerts go out when nobody is on the site. GitHub's own schedule (`.github/workflows/check-roles.yml`) often runs hours late and stops after 60 days without a commit, so it is only the spare. Use a free timer such as cron-job.org, every 5 minutes. The address needs no key.
+- `server/push.js` sends alerts: one message per device at most every 10 minutes, none from 22:00 to 08:00 India time. A message the push service could not take is sent again next time. The app page has a test button. Only the live site sends alerts, never a preview.
 - The alert key is made from `AUTH_SECRET`. Changing that secret ends every alert until people open the app again.
 
 ## Run it

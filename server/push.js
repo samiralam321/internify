@@ -7,7 +7,7 @@ import { limit } from './limits.js';
 import { siteUrl } from './mail.js';
 import { mapLimit } from './links.js';
 
-const GAP_MINUTES = 30;
+const GAP_MINUTES = 10;
 const PER_ROUND = 100;
 const MAX_SUBS = 20_000;
 /** Only the browsers' own push services, so a sign-up cannot make this server call anything else. */
@@ -29,13 +29,15 @@ const overTheWeb = async (sub, payload) => {
   try {
     const site = siteUrl();
     const res = await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, {
-      vapidDetails: { subject: site.startsWith('https:') ? site : 'https://example.com', ...keys() }, TTL: 12 * 3600, urgency: 'normal', timeout: 5000,
+      vapidDetails: { subject: site.startsWith('https:') ? site : 'https://example.com', ...keys() }, TTL: 12 * 3600, urgency: 'high', timeout: 5000,
     });
     return res.statusCode;
   } catch (err) {
     return err instanceof webpush.WebPushError ? err.statusCode : 0;
   }
 };
+/** The push service was busy or out of reach, so the same message is worth another try. */
+const again = (/** @type {number} */ status) => status === 0 || status === 429 || status >= 500;
 let send = overTheWeb;
 export function setSender(/** @type {Sender | null} */ fn) { send = fn ?? overTheWeb; }
 
@@ -67,6 +69,20 @@ export async function saveSub(db, body, ip) {
 /** @param {import('./db.js').Database} db @param {any} body */
 export const dropSub = (db, body) => db.query('delete from push_subs where id = $1', [idOf(endpointOf(body.endpoint))]);
 
+/** Sends one message to the device that asks, at any hour, so its owner can see that alerts arrive. @param {import('./db.js').Database} db @param {any} body */
+export async function testSub(db, body) {
+  const id = idOf(endpointOf(body.endpoint));
+  const { rows: [sub] } = await db.query('select endpoint, p256dh, auth, batch from push_subs where id = $1', [id]);
+  if (!sub) return fail(409, 'This device is not signed up for alerts. Turn them on again.');
+  await limit(db, `push-test:${id.slice(0, 24)}`, 6, 3600);
+  const status = await send(sub, JSON.stringify({ title: 'Alerts are working', body: `You will hear about new roles${sub.batch ? ` for the batch of ${sub.batch}` : ''} here.`, url: '/', tag: 'test' }));
+  if (status === 404 || status === 410) {
+    await db.query('delete from push_subs where id = $1', [id]);
+    fail(409, 'This device is not signed up for alerts any more. Turn them on again.');
+  }
+  if (status < 200 || status > 299) fail(502, 'The alert could not be sent. Try again in a minute.');
+}
+
 /** Nobody wants a job alert at 3 in the morning; roles found at night are told at 8, Indian time. */
 export const isNight = (/** @type {number} */ now) => { const h = new Date(now + 5.5 * 3_600_000).getUTCHours(); return h >= 22 || h < 8; };
 
@@ -93,7 +109,8 @@ export async function announce(db, jobs, now = Date.now()) {
      on conflict (id) do nothing`,
     [JSON.stringify(jobs.map((j) => ({ id: j.id, title: j.title, company: j.company, pay: j.pay, batches: j.batches, open: j.openToAll, news: news(j) })))]);
   if (isNight(now)) return 0;
-  const match = '(s.batch is null or r.open_to_all or s.batch = any(r.batches))';
+  // A role that names no batch may be for anyone, as the list on the site shows it too.
+  const match = "(s.batch is null or r.open_to_all or r.batches = '{}' or s.batch = any(r.batches))";
   // Marked as told in the same step that picks them, so two servers never send the same alert twice.
   const { rows: due } = await db.query(
     `with due as (
@@ -108,6 +125,7 @@ export async function announce(db, jobs, now = Date.now()) {
       `select r.id, r.title, r.company, r.pay from seen_roles r, (select $1::int as batch) s where r.first_seen > $2 and ${match} order by r.first_seen desc limit 50`, [s.batch, s.since]);
     if (!rows.length) return null;
     const status = await send(s, JSON.stringify(words(rows, s.batch)));
+    if (again(status)) await db.query('update push_subs set told_at = $2 where id = $1', [s.id, s.since]);
     return status === 404 || status === 410 ? s.id : null;
   });
   const ended = gone.filter((id) => id !== null);
@@ -190,7 +208,7 @@ export async function remind(db, now = Date.now()) {
     const status = await send(list[0], JSON.stringify(reminderWords(list)));
     if (status === 404 || status === 410) await db.query('delete from push_subs where id = $1', [id]);
     // The push service was busy: these go out with the next round.
-    else if (status === 0 || status === 429 || status >= 500) await db.query('update reminders set sent_at = null where sub_id = $1 and (item_id || $2 || kind) = any($3::text[])', [id, ' ', list.map((r) => `${r.item_id} ${r.kind}`)]);
+    else if (again(status)) await db.query('update reminders set sent_at = null where sub_id = $1 and (item_id || $2 || kind) = any($3::text[])', [id, ' ', list.map((r) => `${r.item_id} ${r.kind}`)]);
   });
   return byDevice.size;
 }

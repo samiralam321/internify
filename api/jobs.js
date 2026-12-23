@@ -76,12 +76,16 @@ const answer = (/** @type {unknown} */ feed) => Response.json(feed, {
   headers: { 'cache-control': 'public, max-age=0, s-maxage=45, stale-while-revalidate=86400' },
 });
 
-export async function GET() {
+/** `?check=1` reads the sources and sends alerts like any visit, with a short answer for the timer that calls it. */
+export async function GET(/** @type {Request | undefined} */ req = undefined) {
+  const short = req !== undefined && new URL(req.url, 'http://localhost').searchParams.has('check');
   try {
-    return answer(await dress(await getFeed({ more })));
+    const feed = await dress(await getFeed({ more }));
+    if (short) return Response.json({ ok: true, roles: feed.jobs.length }, { headers: { 'cache-control': 'public, max-age=0, s-maxage=45' } });
+    return answer(feed);
   } catch (err) {
     console.error('feed failed:', err instanceof Error ? err.message : 'unknown');
-    const copy = await lastCopy();
+    const copy = short ? null : await lastCopy();
     if (copy) return answer(copy);
     return Response.json(
       { error: 'The live feed could not be read just now.' },

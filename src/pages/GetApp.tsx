@@ -1,5 +1,5 @@
 import { Download } from 'lucide-react';
-import { AlertButton } from '../components/AlertButton';
+import { AlertSettings } from '../components/AlertButton';
 import { useAlerts } from '../lib/alerts';
 import { isApple, isInstalled, useInstall } from '../lib/device';
 
@@ -25,11 +25,11 @@ export default function GetApp() {
         )}
         <section className="stack prose">
           <h2>Alerts for your batch</h2>
-          <p>We look for new roles every few minutes and send one alert for all of them, at most every half hour and never between 10 at night and 8 in the morning. If you track roles, you are also reminded before one closes and before an interview.</p>
+          <p>We tell you soon after a new role appears. Roles found between 10 at night and 8 in the morning are sent together at 8. If you track roles, you are also reminded before one closes and before an interview.</p>
           {alerts === 'none' && <p className="note">This browser cannot show alerts.</p>}
           {alerts === 'install' && <p className="note">On an iPhone, alerts work after you add Internify to your home screen and open it from there.</p>}
           {alerts === 'blocked' && <p className="note bad">Notifications are blocked for this site. Allow them in your browser’s site settings, then come back here.</p>}
-          {(alerts === 'on' || alerts === 'off') && <div className="actions"><AlertButton className="btn" /></div>}
+          {(alerts === 'on' || alerts === 'off') && <AlertSettings />}
         </section>
       </div>
     </>

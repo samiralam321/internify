@@ -136,6 +136,46 @@ test('no alerts at night; they arrive together in the morning', async () => {
   assert.equal(sent[0].title, '2 new roles for the batch of 2027');
 });
 
+test('a role that names no batch reaches everyone, and a failed alert is sent again', async () => {
+  const sent = [];
+  await db.query('delete from push_subs');
+  await db.query("update seen_roles set first_seen = now() - interval '9 days'");
+  for (const [n, batch] of [['x27', 2027], ['x28', 2028]]) await send('save', { ...device(n), batch });
+  await older();
+  let status = 503;
+  setSender(async (s, payload) => { if (status < 300) sent.push(JSON.parse(payload).title); return status; });
+  const list = [role({ id: 'open1', title: 'Analyst', batches: [] })];
+  await announce(db, list, day);
+  assert.equal(sent.length, 0);
+  status = 201;
+  await announce(db, list, day);
+  assert.deepEqual(sent, ['Analyst at Acme Labs', 'Analyst at Acme Labs']);
+  await announce(db, list, day);
+  assert.equal(sent.length, 2, 'told once');
+});
+
+test('a device can ask for a test alert, only for itself and only a few times', async () => {
+  const sent = [];
+  setSender(async (s, payload) => { sent.push(JSON.parse(payload)); return 201; });
+  const mine = device('tester');
+  assert.equal(await send('test', mine), 409, 'not signed up');
+  await send('save', { ...mine, batch: 2027 });
+  assert.equal(await send('test', mine), 200);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].tag, 'test');
+  assert.equal(await send('test', mine, { origin: 'https://evil.example' }), 403);
+  setSender(async () => 500);
+  assert.equal(await send('test', mine), 502);
+  setSender(async () => 410);
+  assert.equal(await send('test', mine), 409);
+  assert.equal((await db.query("select 1 from push_subs where endpoint like '%/tester'")).rows.length, 0, 'forgotten, so the app signs up again');
+  setSender(async () => 201);
+  await send('save', { ...mine, batch: 2027 });
+  const more = [];
+  for (let i = 0; i < 6; i += 1) more.push(await send('test', mine));
+  assert.equal(more.at(-1), 429);
+});
+
 test('a removed app is forgotten, and turning alerts off deletes the address', async () => {
   await db.query('delete from push_subs');
   setSender(async () => 410);
