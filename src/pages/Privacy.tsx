@@ -1,0 +1,34 @@
+import { useState } from 'react';
+import { act, useAction, useReferrals } from '../lib/api';
+
+export default function Privacy() {
+  const { me, reload } = useReferrals();
+  const { busy, error, run } = useAction();
+  const [sure, setSure] = useState(false);
+  const [gone, setGone] = useState(false);
+  return (
+    <>
+      <section className="band"><div className="wrap pagehead"><h1>Privacy and your data</h1></div></section>
+      <div className="wrap page stack prose" style={{ marginInline: 'auto' }}>
+        <h2>If you only browse</h2>
+        <p>Your batch, filters and tracker stay in your browser. We count page visits with Vercel Web Analytics, which uses no cookies.</p>
+        <h2>If you ask for a referral</h2>
+        <p>We store your email, name, college, graduation year, resume link and requests. The person you ask sees everything except your email. They see your email only after they agree to refer you.</p>
+        <h2>If you refer</h2>
+        <p>We store your work email and badge. Students see your name, title, company and email domain, never the address itself.</p>
+        <h2>Email and cookies</h2>
+        <p>We email sign-in codes and news about your own requests, nothing else. One cookie keeps you signed in for 30 days.</p>
+        <h2>Delete everything</h2>
+        {gone ? <p className="note good" role="status">Your account, profile and requests are deleted.</p> : me ? (
+          <div className="stack">
+            <p>This removes {me.email}, your profile and every request you sent or received. It cannot be undone.</p>
+            {error && <p className="note bad" role="alert">{error}</p>}
+            {sure
+              ? <div className="actions"><button type="button" className="btn danger" disabled={busy} onClick={() => void run(async () => { await act('account.delete'); setGone(true); await reload(); })}>Yes, delete my data</button><button type="button" className="btn" onClick={() => setSure(false)}>Keep it</button></div>
+              : <div><button type="button" className="btn danger" onClick={() => setSure(true)}>Delete my data</button></div>}
+          </div>
+        ) : <p>Sign in on the Referrals page first, then come back here to delete your account.</p>}
+      </div>
+    </>
+  );
+}

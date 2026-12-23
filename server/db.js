@@ -1,0 +1,144 @@
+// Postgres access. Production uses DATABASE_URL (Neon, Supabase or any
+// Postgres). Local development and tests inject an in-process database.
+import pg from 'pg';
+
+/**
+ * @typedef {{query: (sql: string, params?: unknown[]) => Promise<{rows: any[]}>}} Tx
+ * @typedef {Tx & {exec: (sql: string) => Promise<unknown>, transaction: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>}} Database
+ */
+
+const SCHEMA = `
+create table if not exists users (
+  id uuid primary key,
+  email text not null unique,
+  created_at timestamptz not null default now()
+);
+create table if not exists login_codes (
+  id uuid primary key,
+  email text not null,
+  code_hash text not null,
+  ip_hash text not null,
+  attempts int not null default 0,
+  used boolean not null default false,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists login_codes_email on login_codes (email, created_at desc);
+create index if not exists login_codes_ip on login_codes (ip_hash, created_at desc);
+create table if not exists sessions (
+  token_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null
+);
+create table if not exists students (
+  user_id uuid primary key references users(id) on delete cascade,
+  name text not null,
+  batch int not null,
+  college text not null,
+  resume_url text not null,
+  profile_url text,
+  updated_at timestamptz not null default now()
+);
+create table if not exists referrers (
+  user_id uuid primary key references users(id) on delete cascade,
+  name text not null,
+  title text not null,
+  company text not null,
+  company_slug text not null,
+  domain text not null,
+  helps_with text not null,
+  weekly_slots int not null,
+  accepting boolean not null default true,
+  review text not null default 'pending' check (review in ('approved', 'pending', 'blocked')),
+  verified_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists referrers_company on referrers (company_slug);
+create table if not exists requests (
+  id uuid primary key,
+  student_id uuid not null references users(id) on delete cascade,
+  referrer_id uuid not null references users(id) on delete cascade,
+  job_title text not null,
+  job_url text not null,
+  note text not null,
+  student jsonb not null,
+  status text not null default 'sent' check (status in ('sent', 'accepted', 'referred', 'declined', 'withdrawn', 'expired')),
+  reply text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+create index if not exists requests_student on requests (student_id, created_at desc);
+create index if not exists requests_referrer on requests (referrer_id, created_at desc);
+create unique index if not exists requests_one_live on requests (student_id, referrer_id, job_url) where status in ('sent', 'accepted');
+create table if not exists reports (
+  reporter_id uuid not null references users(id) on delete cascade,
+  referrer_id uuid not null references users(id) on delete cascade,
+  reason text not null,
+  created_at timestamptz not null default now(),
+  primary key (reporter_id, referrer_id)
+);
+create table if not exists watches (
+  user_id uuid not null references users(id) on delete cascade,
+  company_slug text not null,
+  company text not null,
+  notified_at timestamptz,
+  created_at timestamptz not null default now(),
+  primary key (user_id, company_slug)
+);
+`;
+
+/** @type {Database | null} */
+let injected = null;
+/** @type {Database | null} */
+let live = null;
+/** @type {Promise<void> | null} */
+let ready = null;
+
+/** Used by local development and tests. */
+export function setDatabase(/** @type {Database | null} */ db) {
+  injected = db;
+  ready = null;
+}
+
+const databaseUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+export const hasDatabase = () => Boolean(injected || databaseUrl());
+
+/** @returns {Database} */
+function connect() {
+  const connectionString = databaseUrl();
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(connectionString);
+  const pool = new pg.Pool({ connectionString, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 8_000, ...(local || /sslmode=/.test(connectionString) ? {} : { ssl: true }) });
+  pool.on('error', (err) => console.error('idle database client failed', err.message));
+  return {
+    query: (sql, params) => pool.query(sql, params),
+    exec: (sql) => pool.query(sql),
+    async transaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        const out = await fn(client);
+        await client.query('commit');
+        return out;
+      } catch (err) {
+        await client.query('rollback').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+  };
+}
+
+/** Returns the database with its tables in place. */
+export async function database() {
+  if (!injected && !databaseUrl()) throw new Error('No database configured');
+  const db = injected ?? (live ??= connect());
+  ready ??= db
+    // Sent as one message, so it is one transaction: all tables or none.
+    // The lock stops two cold starts from creating them at once.
+    .exec(`select pg_advisory_xact_lock(724001); ${SCHEMA}`)
+    .then(() => undefined, (err) => { ready = null; throw err; });
+  await ready;
+  return db;
+}

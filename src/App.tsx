@@ -1,251 +1,55 @@
-import { useEffect, useMemo, useState } from 'react';
-import { MotionConfig } from 'motion/react';
-import { AboutSection } from './components/AboutSection';
-import { CompanyMarqueeStrip } from './components/CompanyMarqueeStrip';
-import { DiscoverySection } from './components/DiscoverySection';
+import { Component, Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
+import { ApplyPrompt } from './components/ApplyPrompt';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
-import { Hero } from './components/Hero';
-import { HowItWorksSection } from './components/HowItWorksSection';
-import { OpportunityDetailModal } from './components/OpportunityDetailModal';
-import { ResourcesSection } from './components/ResourcesSection';
-import { SavedSection } from './components/SavedSection';
-import { groupOpportunitiesByCompany } from './data/companyLogos';
-import { OPPORTUNITIES } from './data/opportunities';
-import { useSavedOpportunities } from './hooks/useSavedOpportunities';
-import { useSmoothScroll } from './hooks/useSmoothScroll';
-import type { FilterState, Opportunity } from './types/opportunity';
-import {
-  INITIAL_FILTER_STATE,
-  filterOpportunities,
-} from './utils/filterOpportunities';
+import { DataProvider } from './lib/api';
+import { applyBatchColour } from './lib/batch';
+import { Link, useRoute } from './lib/router';
+import { Home } from './pages/Home';
+
+const PAGES: Record<string, { title: string; Page: React.ComponentType }> = {
+  '/': { title: 'Internify: live internships and jobs for your batch', Page: Home },
+  '/programs': { title: 'Yearly programs | Internify', Page: lazy(() => import('./pages/Programs')) },
+  '/referrals': { title: 'Verified referrals | Internify', Page: lazy(() => import('./pages/Referrals')) },
+  '/refer': { title: 'Refer students | Internify', Page: lazy(() => import('./pages/Refer')) },
+  '/tracker': { title: 'Your tracker | Internify', Page: lazy(() => import('./pages/Tracker')) },
+  '/review': { title: 'Review referrers | Internify', Page: lazy(() => import('./pages/Review')) },
+  '/privacy': { title: 'Privacy | Internify', Page: lazy(() => import('./pages/Privacy')) },
+};
+
+function NotFound() {
+  return <div className="wrap page"><div className="empty"><h1 style={{ fontSize: '2.25rem' }}>This page does not exist</h1><p>The link may be old, or mistyped.</p><Link className="btn solid" to="/">See live roles</Link></div></div>;
+}
+
+class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false };
+  static getDerivedStateFromError() { return { broken: true }; }
+  render() {
+    if (!this.state.broken) return this.props.children;
+    return <div className="wrap page"><div className="empty"><h1 style={{ fontSize: '2.25rem' }}>This page stopped working</h1><p>Reloading usually fixes it. Your tracker is safe.</p><button type="button" className="btn solid" onClick={() => window.location.reload()}>Reload</button></div></div>;
+  }
+}
 
 export function App() {
-  const [filters, setFilters] = useState<FilterState>(INITIAL_FILTER_STATE);
-  const [selectedCompanySlug, setSelectedCompanySlug] = useState<string | null>(() => {
-    const hash = window.location.hash;
-    if (hash.startsWith('#company=')) {
-      return decodeURIComponent(hash.slice('#company='.length));
-    }
-    return null;
-  });
-  const [selectedOpportunity, setSelectedOpportunity] =
-    useState<Opportunity | null>(() => {
-      const hash = window.location.hash;
-      if (hash.startsWith('#opportunity=')) {
-        const id = decodeURIComponent(hash.slice('#opportunity='.length));
-        return OPPORTUNITIES.find((item) => item.id === id) ?? null;
-      }
-      return null;
-    });
-
-  const { savedIds, savedCount, toggleSave, removeSaved } =
-    useSavedOpportunities();
-
-  const { scrollToElement } = useSmoothScroll(Boolean(selectedOpportunity));
-  const [scrollRequest, setScrollRequest] = useState<{
-    target: string;
-    seq: number;
-  } | null>(null);
-
+  const { path } = useRoute();
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  const page = Object.hasOwn(PAGES, path) ? PAGES[path] : undefined;
+  useEffect(() => applyBatchColour(), []);
   useEffect(() => {
-    if (!scrollRequest) return;
-    scrollToElement(scrollRequest.target);
-  }, [scrollRequest, scrollToElement]);
-
-  // Keep URL hash in sync with selected company or opportunity detail
-  useEffect(() => {
-    const handleHashChange = () => {
-      const hash = window.location.hash;
-      if (hash.startsWith('#opportunity=')) {
-        const id = decodeURIComponent(hash.slice('#opportunity='.length));
-        const match = OPPORTUNITIES.find((item) => item.id === id) ?? null;
-        setSelectedOpportunity(match);
-      } else if (hash.startsWith('#company=')) {
-        setSelectedOpportunity(null);
-        setSelectedCompanySlug(
-          decodeURIComponent(hash.slice('#company='.length)),
-        );
-      } else {
-        if (selectedOpportunity) setSelectedOpportunity(null);
-      }
-    };
-
-    window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
-  }, [selectedOpportunity]);
-
-  const handleSelectCompany = (slug: string | null) => {
-    setSelectedCompanySlug(slug);
-    if (slug) {
-      window.history.replaceState(
-        null,
-        '',
-        `#company=${encodeURIComponent(slug)}`,
-      );
-    } else if (window.location.hash.startsWith('#company=')) {
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + window.location.search,
-      );
-    }
-  };
-
-  const openOpportunityDetail = (opportunity: Opportunity) => {
-    setSelectedOpportunity(opportunity);
-    window.history.replaceState(
-      null,
-      '',
-      `#opportunity=${encodeURIComponent(opportunity.id)}`,
-    );
-  };
-
-  const closeOpportunityDetail = () => {
-    setSelectedOpportunity(null);
-    if (selectedCompanySlug) {
-      window.history.replaceState(
-        null,
-        '',
-        `#company=${encodeURIComponent(selectedCompanySlug)}`,
-      );
-    } else if (window.location.hash.startsWith('#opportunity=')) {
-      window.history.replaceState(
-        null,
-        '',
-        window.location.pathname + window.location.search,
-      );
-    }
-  };
-
-  const filteredOpportunities = useMemo(
-    () => filterOpportunities(OPPORTUNITIES, filters, savedIds),
-    [filters, savedIds],
-  );
-
-  const savedOpportunities = useMemo(
-    () => OPPORTUNITIES.filter((item) => savedIds.includes(item.id)),
-    [savedIds],
-  );
-
-  const companyCount = useMemo(
-    () => groupOpportunitiesByCompany(OPPORTUNITIES).length,
-    [],
-  );
-
-  const directCount = useMemo(
-    () => OPPORTUNITIES.filter((item) => item.kind === 'direct_opening').length,
-    [],
-  );
-
-  const programsCount = useMemo(
-    () => OPPORTUNITIES.filter((item) => item.kind === 'program').length,
-    [],
-  );
-
-  const handleHeroSearchChange = (value: string) => {
-    setFilters((prev) => ({ ...prev, search: value }));
-    if (value.trim().length > 0) {
-      setSelectedCompanySlug(null);
-    }
-  };
-
-  const handleExploreSubmit = () => {
-    setScrollRequest((prev) => ({ target: '#opportunities', seq: (prev?.seq ?? 0) + 1 }));
-  };
-
-  const handleJumpToSaved = () => {
-    setScrollRequest((prev) => ({ target: '#saved', seq: (prev?.seq ?? 0) + 1 }));
-  };
-
-  const handleSelectCompanyFromHero = (slug: string) => {
-    handleSelectCompany(slug);
-    setScrollRequest((prev) => ({ target: '#opportunities', seq: (prev?.seq ?? 0) + 1 }));
-  };
-
-  const handleJumpToDirectFromHero = () => {
-    handleSelectCompany(null);
-    setFilters((prev) => ({ ...prev, viewTab: 'direct' }));
-    setScrollRequest((prev) => ({ target: '#opportunities', seq: (prev?.seq ?? 0) + 1 }));
-  };
-
-  const handleClearFilters = () => {
-    setFilters(INITIAL_FILTER_STATE);
-  };
-
+    document.title = page?.title ?? 'Not found | Internify';
+    // Move screen readers to the new page, but not on the first load.
+    if (first.current) first.current = false; else main.current?.focus({ preventScroll: true });
+  }, [page]);
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-white text-[#111315] dark:bg-[#0b0d10] dark:text-[#f3f4f6]">
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-[#1f2937] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
-        >
-          Skip to content
-        </a>
-
-        <Header savedCount={savedCount} onJumpToSaved={handleJumpToSaved} />
-
-        <main id="main-content">
-          <Hero
-            searchQuery={filters.search}
-            onSearchChange={handleHeroSearchChange}
-            onExploreSubmit={handleExploreSubmit}
-            onSelectCompanyFromHero={handleSelectCompanyFromHero}
-            onJumpToDirect={handleJumpToDirectFromHero}
-            totalCount={OPPORTUNITIES.length}
-            directCount={directCount}
-            companyCount={companyCount}
-          />
-
-          <CompanyMarqueeStrip />
-
-          <DiscoverySection
-            allOpportunities={OPPORTUNITIES}
-            opportunities={filteredOpportunities}
-            totalCount={OPPORTUNITIES.length}
-            directCount={directCount}
-            programsCount={programsCount}
-            savedIds={savedIds}
-            filters={filters}
-            selectedCompanySlug={selectedCompanySlug}
-            onSelectCompany={handleSelectCompany}
-            onRequestScroll={() =>
-              setScrollRequest((prev) => ({
-                target: '#opportunities',
-                seq: (prev?.seq ?? 0) + 1,
-              }))
-            }
-            onUpdateFilters={setFilters}
-            onClearFilters={handleClearFilters}
-            onToggleSave={toggleSave}
-            onSelectOpportunity={openOpportunityDetail}
-          />
-
-          <SavedSection
-            savedOpportunities={savedOpportunities}
-            onRemoveSaved={removeSaved}
-            onViewDetails={openOpportunityDetail}
-          />
-
-          <HowItWorksSection onSelectCompany={handleSelectCompanyFromHero} />
-
-          <ResourcesSection />
-
-          <AboutSection onSelectCompany={handleSelectCompanyFromHero} />
-        </main>
-
-        <Footer />
-
-        <OpportunityDetailModal
-          opportunity={selectedOpportunity}
-          isSaved={
-            selectedOpportunity ? savedIds.includes(selectedOpportunity.id) : false
-          }
-          onClose={closeOpportunityDetail}
-          onToggleSave={toggleSave}
-        />
-      </div>
-    </MotionConfig>
+    <DataProvider>
+      <Header />
+      <main id="main" ref={main} tabIndex={-1} style={{ outline: 'none', minHeight: '70vh' }}>
+        <Guard key={path}><Suspense fallback={<div className="wrap page muted">Loading…</div>}>{page ? <page.Page /> : <NotFound />}</Suspense></Guard>
+      </main>
+      <Footer />
+      <ApplyPrompt />
+    </DataProvider>
   );
 }
 

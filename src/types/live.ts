@@ -1,0 +1,123 @@
+export type RoleKind = 'internship' | 'fulltime' | 'contract' | 'challenge';
+
+export interface LiveRole {
+  id: string;
+  title: string;
+  company: string | null;
+  companySlug: string | null;
+  kind: RoleKind;
+  batches: number[];
+  openToAll: boolean;
+  eligibility: string | null;
+  pay: string | null;
+  payMonthly: number | null;
+  rewards: string | null;
+  location: string | null;
+  remote: boolean;
+  duration: string | null;
+  deadline: string | null;
+  closingSoon: boolean;
+  applyUrl: string;
+  applyHost: string;
+  official: boolean;
+  postedAt: string;
+  firstPostedAt: string;
+  channel: string;
+  postUrl: string;
+}
+
+export interface Feed {
+  fetchedAt: string;
+  sources: { channel: string; ok: boolean; latestPostAt: string | null; roles: number }[];
+  jobs: LiveRole[];
+}
+
+export interface Referrer {
+  id: string;
+  name: string;
+  title: string;
+  company: string;
+  companySlug: string;
+  domain: string;
+  helpsWith: string;
+  verifiedAt: string;
+  slotsLeft: number;
+  referredCount: number;
+}
+
+export type RequestStatus = 'sent' | 'accepted' | 'referred' | 'declined' | 'withdrawn' | 'expired';
+
+export interface StudentProfile {
+  name: string;
+  batch: number;
+  college: string;
+  resumeUrl: string;
+  profileUrl: string | null;
+}
+
+export interface SentRequest {
+  id: string;
+  jobTitle: string;
+  jobUrl: string;
+  status: RequestStatus;
+  reply: string | null;
+  createdAt: string;
+  expiresAt: string;
+  referrerId: string;
+  referrerName: string;
+  referrerTitle: string;
+  company: string;
+  companySlug: string;
+  reported: boolean;
+}
+
+export interface InboxRequest {
+  id: string;
+  jobTitle: string;
+  jobUrl: string;
+  note: string;
+  student: StudentProfile;
+  studentEmail: string | null;
+  status: RequestStatus;
+  reply: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface MyReferrer {
+  name: string;
+  title: string;
+  company: string;
+  companySlug: string;
+  domain: string;
+  helpsWith: string;
+  weeklySlots: number;
+  accepting: boolean;
+  review: 'approved' | 'pending' | 'blocked';
+  verifiedAt: string;
+  usedThisWeek: number;
+  fresh: boolean;
+}
+
+export interface Me {
+  email: string;
+  admin: boolean;
+  work: { kind: 'known' | 'unknown' | 'personal' | 'campus'; domain: string; slug?: string; name?: string };
+  student: StudentProfile | null;
+  referrer: MyReferrer | null;
+  sent: SentRequest[];
+  inbox: InboxRequest[];
+  watches: { companySlug: string; company: string }[];
+}
+
+export interface ReviewItem {
+  id: string;
+  name: string;
+  title: string;
+  company: string;
+  domain: string;
+  email: string;
+  review: 'approved' | 'pending' | 'blocked';
+  verifiedAt: string;
+  reports: string[];
+}

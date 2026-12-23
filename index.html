@@ -3,28 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)" />
-    <title>Internify — Student Internship &amp; Program Discovery</title>
+    <meta name="theme-color" content="#ffc629" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Internify: live internships and jobs for your batch</title>
     <meta
       name="description"
-      content="Discover verified student internships, hackathons, hiring challenges, coding competitions, and open-source programs with official application links."
+      content="Internships, fresher jobs and challenges your batch can apply to, updated through the day, plus free referrals from employees who confirmed their company email."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Sora:wght@600;700;800&display=swap"
-      rel="stylesheet"
-    />
+    <meta property="og:title" content="Internify: live internships and jobs for your batch" />
+    <meta property="og:description" content="Pick your graduation year. See what is open for you right now." />
+    <meta property="og:type" content="website" />
     <script>
       try {
-        if (localStorage.getItem('theme') === 'dark') {
-          document.documentElement.classList.add('dark');
-        }
+        if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark');
+        var d = new Date(), b = JSON.parse(localStorage.getItem('internify:batch') || 'null') || d.getFullYear() + (d.getMonth() >= 6 ? 1 : 0);
+        document.documentElement.dataset.hue = b === 'all' ? 'all' : (((b - 2025) % 6) + 6) % 6;
       } catch {}
     </script>
   </head>
-  <body class="bg-white text-[#1f2937] antialiased selection:bg-[#d1fae5] selection:text-[#064e3b] dark:bg-[#0b0d10] dark:text-[#f3f4f6] dark:selection:bg-[#14532d] dark:selection:text-[#ecfdf5]">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
