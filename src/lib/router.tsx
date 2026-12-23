@@ -8,9 +8,10 @@ const subscribe = (fn: () => void) => {
   return () => { listeners.delete(fn); window.removeEventListener('popstate', fn); };
 };
 
-export function navigate(to: string, { replace = false, keepScroll = false } = {}) {
+/** `layer` marks something opened on top of the page, which the Back button closes. */
+export function navigate(to: string, { replace = false, keepScroll = false, layer = false } = {}) {
   const samePath = new URL(to, window.location.href).pathname === window.location.pathname;
-  window.history[replace ? 'replaceState' : 'pushState'](null, '', to);
+  window.history[replace ? 'replaceState' : 'pushState'](replace ? window.history.state : layer ? { layer } : null, '', to);
   emit();
   if (!keepScroll && !samePath) window.scrollTo(0, 0);
 }
@@ -25,11 +26,16 @@ export function useRoute() {
 }
 
 /** Change some query values in place, dropping empty ones. */
-export function setQuery(changes: Record<string, string | null>) {
+export function setQuery(changes: Record<string, string | null>, { layer = false } = {}) {
   const q = new URLSearchParams(window.location.search);
   for (const [k, v] of Object.entries(changes)) if (v) q.set(k, v); else q.delete(k);
   const s = q.toString();
-  navigate(window.location.pathname + (s ? `?${s}` : ''), { replace: true, keepScroll: true });
+  navigate(window.location.pathname + (s ? `?${s}` : ''), { replace: !layer, keepScroll: true, layer });
+}
+
+/** Closes what `layer` opened. A shared link has nothing behind it, so there the value is just removed. */
+export function closeLayer(key: string) {
+  if (window.history.state?.layer) window.history.back(); else setQuery({ [key]: null });
 }
 
 export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {

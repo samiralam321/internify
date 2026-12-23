@@ -1,11 +1,15 @@
-import { RefreshCw, Search } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertButton } from '../components/AlertButton';
 import { Numerals } from '../components/Numerals';
+import { RoleDetail } from '../components/RoleDetail';
 import { RoleRow } from '../components/RoleRow';
+import { Sheet } from '../components/Sheet';
 import { useFeed, useReferrals } from '../lib/api';
 import { BATCHES, fit, setBatch, useBatch, type Batch } from '../lib/batch';
+import { isApple, isInstalled, useInstall, useMedia } from '../lib/device';
 import { ago, daysApart, plural, short, useNow } from '../lib/format';
-import { Link, setQuery, useRoute } from '../lib/router';
+import { Link, closeLayer, setQuery, useRoute } from '../lib/router';
 import type { LiveRole, RoleKind } from '../types/live';
 
 const KINDS: { id: RoleKind; label: string }[] = [
@@ -37,11 +41,27 @@ function BatchPicker({ batch }: { batch: Batch }) {
       <legend>When do you graduate?</legend>
       {[...(batch === 'all' || BATCHES.includes(batch) ? BATCHES : [...BATCHES, batch].sort()), 'all' as const].map((b) => (
         <label key={b}>
-          <input type="radio" name="batch" checked={batch === b} onChange={() => setBatch(b)} aria-label={b === 'all' ? 'Every batch' : String(b)} />
+          <input type="radio" name="batch" checked={batch === b} onChange={() => { setBatch(b); setQuery({ role: null }); }} aria-label={b === 'all' ? 'Every batch' : String(b)} />
           <span>{b === 'all' ? 'All' : short(b)}</span>
         </label>
       ))}
     </fieldset>
+  );
+}
+
+/** Offered from the second visit on, once, to people who have not installed the app. */
+function InstallRow() {
+  const install = useInstall();
+  const [hidden, setHidden] = useState(() => { try { return !lastVisit || localStorage.getItem('internify:noinstall') !== null; } catch { return true; } });
+  if (hidden || isInstalled() || !(install || isApple)) return null;
+  const close = () => { setHidden(true); try { localStorage.setItem('internify:noinstall', '1'); } catch { /* asked again next time */ } };
+  return (
+    <div className="installrow">
+      <img src="/icons/icon-192.png" alt="" width={44} height={44} />
+      <p><b>Internify works as an app.</b> It opens faster and can alert you.</p>
+      {install ? <button type="button" className="btn small solid" onClick={() => void install().then(close)}>Install</button> : <Link className="btn small solid" to="/app">See how</Link>}
+      <button type="button" className="save" aria-label="Do not show this again" onClick={close}><X size={18} aria-hidden="true" /></button>
+    </div>
   );
 }
 
@@ -52,7 +72,9 @@ export function Home() {
   const batch = useBatch();
   const now = useNow();
   const linked = query.get('role');
-  const [open, setOpen] = useState<string | null>(linked);
+  const wide = useMedia('(min-width: 64rem)');
+  const arrivedWith = useRef(linked);
+  const search = useRef<HTMLInputElement>(null);
 
   const q = query.get('q') ?? '';
   const kind = query.get('type');
@@ -87,8 +109,31 @@ export function Home() {
   const pinned = linked && !roles.some((r) => r.id === linked) ? feed?.jobs.find((j) => j.id === linked) : undefined;
   const linkedReady = Boolean(linked && feed?.jobs.some((j) => j.id === linked));
   useEffect(() => {
-    if (linkedReady) document.getElementById(`role-${linked}`)?.scrollIntoView({ block: 'center' });
+    // Only for a link someone followed here, never when they pick a role themselves.
+    if (linkedReady && arrivedWith.current === linked) document.getElementById(`role-${linked}`)?.scrollIntoView({ block: 'center' });
+    if (linkedReady) arrivedWith.current = null;
   }, [linkedReady, linked]);
+
+  // A wide screen always shows one role beside the list.
+  const shown = feed?.jobs.find((j) => j.id === linked) ?? (wide ? roles[0] : undefined);
+  const openRole = (id: string) => setQuery({ role: id }, { layer: !wide });
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof Element && e.target.closest('input, select, textarea, dialog'))) return;
+      if (e.key === '/') { e.preventDefault(); search.current?.focus(); }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const names = [...document.querySelectorAll<HTMLElement>('.role .name')];
+      const at = names.findIndex((n) => n === document.activeElement);
+      const next = names[at + (e.key === 'ArrowDown' ? 1 : -1)];
+      if (at < 0 || !next) return;
+      e.preventDefault();
+      next.focus();
+      if (wide) next.click();
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [wide]);
 
   const groups = useMemo(() => {
     const out: { label: string; roles: LiveRole[] }[] = [];
@@ -102,10 +147,12 @@ export function Home() {
   const down = feed?.sources.filter((s) => !s.ok) ?? [];
   const filtered = Boolean(q || kind || remote || paid);
   const who = batch === 'all' ? 'across every batch' : `for the batch of ${batch}`;
+  const refer = (r: LiveRole) => (enabled ? helpers.get(r.companySlug ?? '') ?? 0 : null);
   const row = (r: LiveRole) => (
-    <RoleRow key={r.id} role={r} batch={batch} now={now} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)}
-      isNew={Boolean(lastVisit && r.firstPostedAt > lastVisit)} helpers={enabled ? helpers.get(r.companySlug ?? '') ?? 0 : null} />
+    <RoleRow key={r.id} role={r} now={now} open={shown?.id === r.id} onOpen={() => openRole(r.id)}
+      isNew={Boolean(lastVisit && r.firstPostedAt > lastVisit)} canRefer={Boolean(refer(r))} />
   );
+  const detail = shown && <RoleDetail key={shown.id} role={shown} batch={batch} now={now} helpers={refer(shown)} />;
 
   return (
     <>
@@ -113,7 +160,7 @@ export function Home() {
         <div className="wrap">
           <div className="copy">
             <h1>{feed ? `${plural(sure, 'role')} open ${who}` : `Roles open ${who}`}</h1>
-            <p className="lead">Internships, fresher jobs and challenges you can apply to today. The list refreshes itself through the day.</p>
+            <p className="lead">Internships, fresher jobs and challenges you can apply to today. <span>New ones appear here on their own.</span></p>
             <BatchPicker batch={batch} />
           </div>
           <Numerals batch={batch} />
@@ -130,9 +177,10 @@ export function Home() {
             {feed && error && ' The last refresh failed, so this list may be behind.'}
           </p>
           <div className="actions">
-            <button type="button" className="textlink" onClick={() => void refresh()} disabled={refreshing}>{refreshing ? 'Checking…' : 'Check now'}</button>
+            <AlertButton />
+            <button type="button" className="btn icon" onClick={() => void refresh()} disabled={refreshing} aria-label="Check for new roles now" title="Check for new roles now"><RefreshCw size={16} className={refreshing ? 'spin' : undefined} aria-hidden="true" /></button>
             <label className="sr" htmlFor="sort">Sort roles</label>
-            <select id="sort" className="input" value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'new' ? null : e.target.value })}>
+            <select id="sort" className="input" value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'new' ? null : e.target.value, role: null })}>
               <option value="new">Newest first</option><option value="pay">Highest pay first</option><option value="closing">Closing soonest</option>
             </select>
           </div>
@@ -143,19 +191,21 @@ export function Home() {
             <div className="search">
               <Search size={18} aria-hidden="true" />
               <label className="sr" htmlFor="q">Search roles</label>
-              <input id="q" className="input" type="search" value={q} placeholder="Company, role or city" onChange={(e) => setQuery({ q: e.target.value, role: null })} />
+              <input ref={search} id="q" className="input" type="search" enterKeyHint="search" autoComplete="off" value={q} placeholder="Company, role or city" onChange={(e) => setQuery({ q: e.target.value, role: null })} />
             </div>
             <div className="chips" role="group" aria-label="Filter roles">
-              {KINDS.map((k) => <button key={k.id} type="button" className="chip" aria-pressed={kind === k.id} onClick={() => setQuery({ type: kind === k.id ? null : k.id })}>{k.label}</button>)}
-              <button type="button" className="chip" aria-pressed={remote} onClick={() => setQuery({ remote: remote ? null : '1' })}>Remote</button>
-              <button type="button" className="chip" aria-pressed={paid} onClick={() => setQuery({ paid: paid ? null : '1' })}>Pay stated</button>
+              {KINDS.map((k) => <button key={k.id} type="button" className="chip" aria-pressed={kind === k.id} onClick={() => setQuery({ type: kind === k.id ? null : k.id, role: null })}>{k.label}</button>)}
+              <button type="button" className="chip" aria-pressed={remote} onClick={() => setQuery({ remote: remote ? null : '1', role: null })}>Remote</button>
+              <button type="button" className="chip" aria-pressed={paid} onClick={() => setQuery({ paid: paid ? null : '1', role: null })}>Pay stated</button>
             </div>
           </div>
         </div>
 
-        <div className="wrap">
+        <div className="wrap deck">
+          <div>
+          <InstallRow />
           {waiting > 0 && <button type="button" className="btn solid fresh" onClick={() => { showWaiting(); setQuery({ role: null }); }}><RefreshCw size={16} aria-hidden="true" />Show {plural(waiting, 'new role')}</button>}
-          {!feed && !error && <div aria-hidden="true">{[62, 48, 70, 55, 66, 44].map((w) => <div key={w} className="skeleton"><i style={{ '--w': `${w}%` } as React.CSSProperties} /></div>)}</div>}
+          {!feed && !error && <div aria-hidden="true">{[62, 48, 70, 55, 66, 44].map((w) => <div key={w} className="skeleton"><i className="box" /><i style={{ '--w': `${w}%` } as React.CSSProperties} /></div>)}</div>}
           {!feed && error && (
             <div className="empty">
               <h2>We could not load the roles</h2>
@@ -171,11 +221,14 @@ export function Home() {
               <h2>{filtered ? 'Nothing matches those filters' : `Nothing open ${who} right now`}</h2>
               <p>{filtered ? 'Remove a filter or search for something broader.' : 'New posts appear here on their own. You can look at every batch in the meantime.'}</p>
               {filtered
-                ? <button type="button" className="btn solid" onClick={() => setQuery({ q: null, type: null, remote: null, paid: null })}>Clear filters</button>
+                ? <button type="button" className="btn solid" onClick={() => setQuery({ q: null, type: null, remote: null, paid: null, role: null })}>Clear filters</button>
                 : <button type="button" className="btn solid" onClick={() => setBatch('all')}>Show every batch</button>}
             </div>
           )}
+          </div>
+          {wide && detail && <aside className="side" aria-label="Selected role">{detail}<p className="keys">Press <kbd>/</kbd> to search. Click a role, then <kbd>↑</kbd> <kbd>↓</kbd> to move through the list.</p></aside>}
         </div>
+        {!wide && linkedReady && detail && <Sheet labelledBy="role-title" onClose={() => closeLayer('role')}>{detail}</Sheet>}
       </section>
 
       <section className="band referband">

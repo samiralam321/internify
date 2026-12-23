@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import { createECDH, randomBytes } from 'node:crypto';
+import { before, beforeEach, test } from 'node:test';
+import * as webpush from 'web-push';
+import { GET as logo } from '../api/logo.js';
+import { GET as pushKey, POST as push } from '../api/push.js';
+import { database } from '../server/db.js';
+import { findLogo, picture, siteOf, withLogos } from '../server/logos.js';
+import { announce, isNight, keys, setSender, words } from '../server/push.js';
+import { setIconFinder } from '../server/referrals.js';
+import { call, db, employee, idOf, read, setup, signIn } from './helpers.js';
+
+const SECRET = 'test-secret-test-secret-test-secret';
+const png = (side = 128) => { const b = Buffer.alloc(100); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(side, 16); b.writeUInt32BE(side, 20); return b; };
+const role = (over = {}) => ({ id: 'r1', title: 'SDE Intern', company: 'Acme Labs', companySlug: 'acme-labs', applyUrl: 'https://careers.acmelabs.com/1', applyHost: 'careers.acmelabs.com', official: true, pay: null, batches: [2027], openToAll: false, firstPostedAt: new Date().toISOString(), ...over });
+/** A pretend internet: address part -> body. Everything else is 404. */
+const web = (pages, asked = []) => async (url) => {
+  asked.push(String(url));
+  const hit = Object.entries(pages).find(([k]) => String(url).includes(k));
+  return hit ? new Response(hit[1]) : new Response(null, { status: 404 });
+};
+
+before(async () => { process.env.AUTH_SECRET = SECRET; setup(); await database(); setIconFinder(async () => ({ type: 'image/png', body: png() })); });
+beforeEach(() => setSender(async () => 201));
+
+test('a company’s own site gives its logo, and only fixed hosts are contacted', async () => {
+  const asked = [];
+  assert.equal((await findLogo(role(), web({ 'gstatic.com': png() }, asked))).type, 'image/png');
+  assert.match(asked[0], /^https:\/\/t3\.gstatic\.com\/.*url=https:\/\/acmelabs\.com&/);
+  assert.equal(siteOf('jobs.acme.co.in'), 'acme.co.in');
+  const all = [];
+  for (const applyUrl of ['https://169.254.169.254/latest', 'https://localhost/x', 'https://evil.example/logo.png'])
+    await findLogo(role({ applyUrl, applyHost: new URL(applyUrl).hostname }), web({}, all));
+  assert.ok(all.length && all.every((u) => /^https:\/\/(t3\.gstatic\.com|icons\.duckduckgo\.com|autocomplete\.clearbit\.com)\//.test(u)), all.join('\n'));
+});
+
+test('a doubtful name gets no logo instead of a wrong one', async () => {
+  const unclear = role({ company: 'Nudgely', companySlug: 'nudgely', applyUrl: 'https://docs.google.com/forms/1', applyHost: 'docs.google.com', official: false });
+  const list = (...c) => JSON.stringify(c.map(([name, domain]) => ({ name, domain })));
+  const look = (body) => findLogo(unclear, web({ clearbit: body, gstatic: png() }));
+  assert.equal(await look(list(['Nudgely', 'nudgely.com'], ['Nudgely', 'nudgely.io'])), null, 'two companies share it');
+  assert.equal(await look(list(['Nudgely Foods', 'nudgelyfoods.com'])), null, 'only similar');
+  assert.equal(await look(list(['Nudgely', 'something.com'])), null, 'the site does not carry the name');
+  assert.ok(await look(list(['Nudgely', 'nudgely.com'], ['Nudgely Foods', 'nudgelyfoods.com'])));
+});
+
+test('a hiring page names the right company, but an agency’s page does not', async () => {
+  const lever = role({ applyUrl: 'https://jobs.lever.co/acmelabs/1', applyHost: 'jobs.lever.co' });
+  const page = '<a href="x" class="main-header-logo"><img alt="" src="https://lever-client-logos.s3.us-west-2.amazonaws.com/a-1.png"></a>';
+  assert.ok(await findLogo(lever, web({ 'jobs.lever.co/acmelabs': page, 'lever-client-logos': png() })));
+  assert.equal(await findLogo({ ...lever, applyUrl: 'https://jobs.lever.co/hiringagency/1' }, web({ 'jobs.lever.co': page, 'lever-client-logos': png() })), null);
+  const keka = role({ applyUrl: 'https://acmelabs.keka.com/careers/1', applyHost: 'acmelabs.keka.com' });
+  const asked = [];
+  await findLogo(keka, web({ careerportalinfo: JSON.stringify({ companyWebsite: 'https://www.justacme.com/' }), gstatic: png() }, asked));
+  assert.ok(asked.at(-1).includes('url=https://justacme.com&'));
+});
+
+test('only real pictures are kept', () => {
+  assert.equal(picture(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script>${' '.repeat(80)}</svg>`)), null);
+  assert.equal(picture(Buffer.from(`<html>${'x'.repeat(200)}</html>`)), null);
+  assert.equal(picture(png(16)), null, 'too small to look good');
+  assert.equal(picture(Buffer.concat([png(), Buffer.alloc(300_000)])), null, 'too heavy');
+  assert.equal(picture(png()).type, 'image/png');
+});
+
+test('logos are saved once and served safely from this site', async () => {
+  const asked = [];
+  const [first, known, contest, form] = await withLogos([role(), role({ company: 'Amazon', companySlug: 'amazon' }),
+    role({ company: null, companySlug: null, applyHost: 'unstop.com' }), role({ company: null, companySlug: null, applyHost: 'docs.google.com' })], db, web({ gstatic: png() }, asked));
+  assert.match(first.logo, /^\/api\/logo\?c=acme-labs&v=[0-9a-f]{10}$/);
+  assert.equal(known.logo, '/logos/c/amazon.svg');
+  assert.equal(contest.logo, '/logos/c/unstop.webp');
+  assert.equal(form.logo, null, 'a Google form is not from Google');
+  assert.equal(asked.length, 1);
+  await withLogos([role()], db, web({}, asked));
+  assert.equal(asked.length, 1, 'not looked up again');
+  const get = (c) => logo(new Request(`http://localhost/api/logo?c=${encodeURIComponent(c)}`));
+  const res = await get('acme-labs');
+  assert.equal(res.headers.get('content-type'), 'image/png');
+  assert.match(res.headers.get('content-security-policy'), /sandbox/);
+  assert.equal((await res.arrayBuffer()).byteLength, 100);
+  assert.equal((await get('nobody')).status, 404);
+  assert.equal((await get('../../etc/passwd')).status, 400);
+  assert.equal((await withLogos([role()], null))[0].logo, null, 'without a database the list still works');
+});
+
+test('an approved company shows its logo on the badge', async () => {
+  await employee('a@tiny-startup.dev', { company: 'Tiny Startup' });
+  await call('review.decide', { id: await idOf('a@tiny-startup.dev'), approve: true }, await signIn('boss@example.org'));
+  assert.match((await read()).referrers.find((r) => r.company === 'Tiny Startup').logo, /^\/api\/logo\?c=tiny-startup/);
+});
+
+/* ---------------------------------------------------------------- alerts */
+
+const device = (n) => {
+  const ec = createECDH('prime256v1');
+  return { endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: { p256dh: ec.generateKeys('base64url'), auth: randomBytes(16).toString('base64url') } };
+};
+const send = async (op, body, headers = {}) => (await push(new Request(`http://localhost/api/push?op=${op}`, { method: 'POST', headers: { 'content-type': 'application/json', host: 'localhost', ...headers }, body: JSON.stringify(body) }))).status;
+const day = Date.parse('2026-12-23T08:00:00Z');
+const older = () => db.query("update push_subs set told_at = told_at - interval '1 hour'");
+
+test('each batch hears about its own new roles, once', async () => {
+  const sent = [];
+  setSender(async (s, payload) => { sent.push([s.endpoint.split('/').pop(), JSON.parse(payload)]); return 201; });
+  for (const [n, batch] of [['b27', 2027], ['b28', 2028], ['any', 'all']]) assert.equal(await send('save', { ...device(n), batch }), 200);
+  await older();
+  await announce(db, [role({ id: 'old1' })], day);
+  assert.equal(sent.length, 0, 'the first list is not news');
+  const list = [role({ id: 'old1' }), role({ id: 'new1', pay: '₹50,000 a month' }), role({ id: 'late', firstPostedAt: new Date(Date.now() - 9 * 86_400_000).toISOString() })];
+  await Promise.all([announce(db, list, day), announce(db, list, day)]);
+  assert.deepEqual(sent.map((s) => s[0]).sort(), ['any', 'b27']);
+  assert.deepEqual(sent[0][1], { title: 'SDE Intern at Acme Labs', body: '₹50,000 a month · Posted just now', url: '/?role=new1' });
+  await older();
+  await announce(db, list, day);
+  // told_at moved back an hour, so the same role counts as unheard; a real clock never does this.
+  sent.length = 0;
+  await announce(db, list, day);
+  assert.equal(sent.length, 0, 'nothing new, nothing sent');
+});
+
+test('no alerts at night; they arrive together in the morning', async () => {
+  const sent = [];
+  setSender(async (s, payload) => { sent.push(JSON.parse(payload)); return 201; });
+  await db.query('delete from push_subs');
+  await send('save', { ...device('sleeper'), batch: 2027 });
+  await older();
+  await db.query("update seen_roles set first_seen = now() - interval '9 days'");
+  assert.equal(isNight(Date.parse('2026-12-23T20:00:00Z')), true);
+  assert.equal(isNight(day), false);
+  await announce(db, [role({ id: 'n1' })], Date.parse('2026-12-23T20:00:00Z'));
+  await announce(db, [role({ id: 'n2', title: 'ML Intern' })], Date.parse('2026-12-23T22:00:00Z'));
+  assert.equal(sent.length, 0);
+  await announce(db, [], day);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].title, '2 new roles for the batch of 2027');
+});
+
+test('a removed app is forgotten, and turning alerts off deletes the address', async () => {
+  await db.query('delete from push_subs');
+  setSender(async () => 410);
+  await send('save', { ...device('gone'), batch: 2027 });
+  await older();
+  await announce(db, [role({ id: 'g1' })], day);
+  assert.equal((await db.query('select * from push_subs')).rows.length, 0);
+  const mine = device('mine');
+  await send('save', { ...mine, batch: 'all' });
+  assert.equal(await send('drop', { endpoint: mine.endpoint }), 200);
+  assert.equal((await db.query('select * from push_subs')).rows.length, 0);
+});
+
+test('alert sign-ups cannot point this server at other addresses', async () => {
+  for (const endpoint of ['https://evil.example/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.evil.example/x', 'https://fcm.googleapis.com:8443/x', 'https://127.0.0.1/', 5, null])
+    assert.equal(await send('save', { ...device('x'), endpoint, batch: 2027 }), 400, String(endpoint));
+  assert.equal(await send('save', { ...device('x'), keys: { p256dh: 'short', auth: 'x' }, batch: 2027 }), 400);
+  assert.equal(await send('save', { ...device('x'), batch: 1 }), 400);
+  assert.equal(await send('save', { ...device('x'), batch: 2027 }, { 'sec-fetch-site': 'cross-site' }), 403);
+  assert.equal(await send('save', { ...device('x'), batch: 2027 }, { origin: 'https://evil.example' }), 403);
+  const codes = await Promise.all(Array.from({ length: 35 }, (_, i) => send('save', { ...device(`f${i}`), batch: 2027 }, { 'x-real-ip': '5.5.5.5' })));
+  assert.ok(codes.includes(429), 'one network cannot fill the list');
+});
+
+test('the signing key is steady, secret and accepted by the push library', async () => {
+  const k = keys(SECRET);
+  assert.deepEqual(k, keys(SECRET));
+  assert.notEqual(k.publicKey, keys('another-secret-another-secret').publicKey);
+  assert.deepEqual(await (await pushKey()).json(), { key: k.publicKey });
+  const req = await webpush.generateRequestDetails(device('real'), JSON.stringify(words([role()], 2027)), { vapidDetails: { subject: 'https://site.example', ...k } });
+  assert.match(req.headers.Authorization, /^vapid t=/);
+  assert.ok(req.body.length > 50);
+});

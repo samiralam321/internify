@@ -1,11 +1,21 @@
-import { COMPANY_META_BY_NAME } from '../data/companyLogos';
+import { useState } from 'react';
+import { tileFor } from '../../server/tiles.js';
 
-const LOGO_BY_SLUG = new Map(Object.values(COMPANY_META_BY_NAME).map((m) => [m.slug, m.heroIconPath ?? m.logoPath]));
+interface Props {
+  name: string;
+  slug?: string | null;
+  /** Address the server found for this company. */
+  logo?: string | null;
+  /** A picture that needs space around it, used on the programs page. */
+  src?: string;
+}
 
-/** The company's logo when we have it, otherwise its initials. */
-export function Mark({ name, slug, src }: { name: string; slug?: string | null; src?: string }) {
-  const logo = src ?? (slug ? LOGO_BY_SLUG.get(slug) : undefined);
-  if (logo) return <span className="mark" aria-hidden="true"><img src={logo} alt="" loading="lazy" /></span>;
+/** The company's real logo. Initials appear only when we could not be sure which company it is. */
+export function Mark({ name, slug, logo, src }: Props) {
+  const [broken, setBroken] = useState<string | null>(null);
+  const tile = logo ?? tileFor(slug);
+  const url = tile ?? src;
+  if (url && broken !== url) return <span className={`mark${tile ? ' tile' : ''}`} aria-hidden="true"><img src={url} alt="" width={44} height={44} loading="lazy" decoding="async" onError={() => setBroken(url)} /></span>;
   const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/);
   const letters = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? '?').slice(0, 2)).toUpperCase();
   return <span className="mark letters" aria-hidden="true">{letters}</span>;

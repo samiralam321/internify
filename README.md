@@ -4,7 +4,9 @@ Live internships, fresher jobs and challenges for your graduation batch, plus fr
 
 ## What it does
 
-- **Live roles.** Reads public job posts, turns each post into a structured role, follows short links to show where Apply really goes, merges reposts and drops anything expired or older than 45 days. Open pages check again every 2 minutes.
+- **Live roles.** Reads public job posts, turns each post into a structured role, follows short links to show where Apply really goes, merges reposts and drops anything expired or older than 45 days. Open pages check again every 45 seconds.
+- **Real logos.** Each company's own logo, or its initials when we cannot be sure which company it is. See below.
+- **An app.** Installs from the browser on Android, iPhone, Windows and Mac, opens without a network, and can send an alert when a role for your batch appears.
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
 - **Verified referrals.** See the rules below.
 - **Tracker.** Saved, applied, interview, offer. Kept in the visitor's browser.
@@ -22,6 +24,17 @@ Blocks and report pauses survive deleting the account. While someone is not appr
 
 Students can have 3 unanswered requests at a time. Requests close after 7 days. Students can send 8 requests a day and ask one person twice a week. A student's email is shown only after the referrer accepts, their resume is hidden again after a decline, and a referrer's email is never shown.
 
+## Logos
+
+- `public/logos/c/` holds logos checked by eye, listed in `server/tiles.js`. To add one, put a square svg or webp there and add its name to the list.
+- For any other company, `server/logos.js` looks for the icon of its official site and saves it in the database. It shows nothing when the name is doubtful, because a wrong logo is worse than initials.
+
+## Updates and alerts
+
+- `.github/workflows/check-roles.yml` opens the feed about every 5 minutes, so alerts go out when nobody is on the site. GitHub can run it late, and pauses it after 60 days without a commit.
+- `server/push.js` sends alerts: one message per device at most every 30 minutes, none from 22:00 to 08:00 India time. Only the live site sends them, never a preview.
+- The alert key is made from `AUTH_SECRET`. Changing that secret ends every alert until people open the app again.
+
 ## Run it
 
 ```bash
@@ -32,6 +45,7 @@ npm run dev
 No keys are needed locally: `npm run dev` uses an in-process Postgres (emptied on restart) and a pretend mailbox at `/__mail`.
 
 - `npm test`: feed parser, sign-in, referral rules, and `security.test.js`, where each test plays an attacker
+- `npm run preview`: the built site with the API, to try the app and offline mode
 - `npm run build`: type-check and production build
 - `npm run lint`
 
@@ -58,5 +72,6 @@ The live feed works with no setup. Referrals say "open soon" until these are set
 
 - `server/posts.js` parses posts, `server/feed.js` builds the feed. Add a channel in `feed.js` or with `FEED_SOURCES`.
 - `server/referrals.js` holds every referral rule.
-- `api/` holds the two Vercel functions. The server is plain JavaScript with JSDoc types, checked by `tsc`.
+- `api/` holds the four Vercel functions. The server is plain JavaScript with JSDoc types, checked by `tsc`.
+- `dev/sw.js` is the offline and alert code. The build turns it into `/sw.js`.
 - `src/pages/` and `src/index.css` are the interface.

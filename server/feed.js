@@ -6,7 +6,8 @@ import { curate, extractPosts, labelDestination, linkKey, parsePost } from './po
 const DEFAULT_CHANNELS = 'source_one,source_two';
 const PAGES_PER_CHANNEL = 3;
 const MAX_AGE_DAYS = 45;
-const FRESH_MS = 60_000;
+const FRESH_MS = 45_000;
+const HISTORY_MS = 10 * 60_000;
 
 /** @typedef {import('./posts.js').Job} Job */
 /** What visitors receive. It never says which channel a role came from. @typedef {Omit<Job, 'channel' | 'postUrl'>} PublicJob */
@@ -17,6 +18,8 @@ let memory = null;
 /** @type {Promise<Feed> | null} */
 let running = null;
 let failedAt = -Infinity;
+/** @type {Map<string, {at: number, posts: Map<number, Awaited<ReturnType<typeof fetchPage>>[number]>}>} */
+const history = new Map();
 
 export const channels = () =>
   (process.env.FEED_SOURCES || DEFAULT_CHANNELS).split(',').map((c) => c.trim().replace(/^@/, '')).filter((c) => /^\w{4,32}$/.test(c)).slice(0, 8);
@@ -35,15 +38,24 @@ async function fetchPage(/** @type {string} */ channel, /** @type {number | null
 }
 
 async function readChannel(/** @type {string} */ channel, /** @type {number} */ now, /** @type {typeof fetch} */ fetcher) {
+  // New posts are always on the first page. Older pages change rarely, so they
+  // are read every ten minutes, which lets the first page be read often.
+  const old = history.get(channel);
+  if (old && now - old.at < HISTORY_MS && now >= old.at) {
+    for (const p of await fetchPage(channel, null, fetcher)) old.posts.set(p.messageId, p);
+    return [...old.posts.values()];
+  }
   /** @type {Awaited<ReturnType<typeof fetchPage>>} */
   const posts = [];
   let before = null;
+  let whole = true;
   for (let page = 0; page < PAGES_PER_CHANNEL; page += 1) {
     let batch;
     try {
       batch = await fetchPage(channel, before, fetcher);
     } catch (err) {
       if (page === 0) throw err;
+      whole = false;
       break; // older history is a bonus; the newest page is what matters
     }
     if (!batch.length) break;
@@ -51,6 +63,7 @@ async function readChannel(/** @type {string} */ channel, /** @type {number} */ 
     before = Math.min(...batch.map((p) => p.messageId));
     if (now - Math.min(...batch.map((p) => Date.parse(p.postedAt))) > MAX_AGE_DAYS * 86_400_000) break;
   }
+  if (whole && posts.length) history.set(channel, { at: now, posts: new Map(posts.map((p) => [p.messageId, p])) });
   return posts;
 }
 
@@ -123,4 +136,4 @@ async function readFeed(/** @type {number} */ now, /** @type {typeof fetch} */ f
   return feed;
 }
 
-export function resetFeedMemory() { memory = null; running = null; failedAt = -Infinity; }
+export function resetFeedMemory() { memory = null; running = null; failedAt = -Infinity; history.clear(); }

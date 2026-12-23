@@ -1,5 +1,6 @@
 import { Bookmark, Briefcase, GraduationCap, Handshake } from 'lucide-react';
 import { Link, useRoute } from '../lib/router';
+import { isInstalled } from '../lib/device';
 import { useTracker } from '../lib/tracker';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
@@ -28,6 +29,7 @@ export function Header() {
             ))}
           </nav>
           <div className="end">
+            {!isInstalled() && <Link to="/app" className="onband plain">Get the app</Link>}
             <ThemeToggleButton />
             <Link to="/refer" className="onband">I can refer</Link>
           </div>

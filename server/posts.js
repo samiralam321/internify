@@ -290,10 +290,10 @@ export function curate(jobs, { now, maxAgeDays }) {
   });
 }
 
-const ATS = /(^|\.)(lever\.co|greenhouse\.io|ashbyhq\.com|myworkdayjobs\.com|eightfold\.ai|keka\.com|freshteam\.com|zohorecruit\.com|smartrecruiters\.com|workable\.com|icims\.com|oraclecloud\.com|successfactors\.com|darwinbox\.in|darwinbox\.com)$/;
+export const ATS = /(^|\.)(lever\.co|greenhouse\.io|ashbyhq\.com|myworkdayjobs\.com|eightfold\.ai|keka\.com|freshteam\.com|zohorecruit\.com|smartrecruiters\.com|workable\.com|icims\.com|oraclecloud\.com|successfactors\.com|darwinbox\.in|darwinbox\.com)$/;
 
 // Forms and pages that anyone can put up, even though a company owns the domain.
-const ANYONE_CAN_PUBLISH = /^(docs|forms|sites|drive|groups)\.google\.com$|(^|\.)(github\.io|forms\.office\.com|forms\.microsoft\.com|forms\.gle)$|^(www\.)?linkedin\.com$/;
+export const ANYONE_CAN_PUBLISH = /^(docs|forms|sites|drive|groups)\.google\.com$|(^|\.)(github\.io|forms\.office\.com|forms\.microsoft\.com|forms\.gle)$|^(www\.)?linkedin\.com$/;
 
 /**
  * For a company we know, only its real domains count: "google-careers.xyz" is

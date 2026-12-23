@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import './index.css'
 import App from './App.tsx'
+import { matchStatusBar } from './lib/device'
 
 // Links shared from the previous version used #opportunity= and #company=.
 const old = window.location.hash.match(/^#(opportunity|company)=([\w%-]+)$/)
@@ -18,6 +19,21 @@ window.addEventListener('vite:preloadError', (event) => {
   event.preventDefault()
   window.location.reload()
 })
+
+matchStatusBar()
+;(navigator as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {})
+
+// Offline use and alerts. An app can stay open for days, so it asks for updates itself.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').then((reg) => {
+    let asked = Date.now()
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || Date.now() - asked < 3_600_000) return
+      asked = Date.now()
+      void reg.update().catch(() => {})
+    })
+  }, () => { /* private windows may refuse it; the site works without */ }))
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

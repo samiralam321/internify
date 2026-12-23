@@ -11,7 +11,9 @@ export default function Privacy() {
       <section className="band"><div className="wrap pagehead"><h1>Privacy and your data</h1></div></section>
       <div className="wrap page stack prose" style={{ marginInline: 'auto' }}>
         <h2>If you only browse</h2>
-        <p>Your batch, filters and tracker stay in your browser. We count page visits with Vercel Web Analytics, which uses no cookies and never sees what you search for.</p>
+        <p>Your batch, filters and tracker stay on your device. We count page visits with Vercel Web Analytics, which uses no cookies and never sees what you search for.</p>
+        <h2>If you turn on alerts</h2>
+        <p>Your browser gives us an address for sending alerts to that one device. We store it with the batch you picked, and nothing about who you are. Turning alerts off deletes it, and so does not opening the app for four months.</p>
         <h2>If you ask for a referral</h2>
         <p>We store your email, name, college, graduation year, resume link and requests. The person you ask sees everything except your email. They see your email only after they agree to refer you. If they decline or do not answer, your resume, links and note are hidden from them again.</p>
         <h2>If you refer</h2>

@@ -1,16 +1,19 @@
+import { waitUntil } from '@vercel/functions';
 import { database, hasDatabase } from '../server/db.js';
 import { getFeed } from '../server/feed.js';
+import { withLogos } from '../server/logos.js';
+import { announce } from '../server/push.js';
 
 const SAVE_EVERY = 10 * 60_000;
 let savedAt = 0;
 
-/** The spare copy is a bonus, so a slow database must never hold up the feed. @template T @param {Promise<T>} work @returns {Promise<T | null>} */
-const quickly = (work) => {
+/** The spare copy is a bonus, so a slow database must never hold up the feed. @template T @param {Promise<T>} work @param {number} [ms] @returns {Promise<T | null>} */
+const quickly = (work, ms = 2500) => {
   /** @type {NodeJS.Timeout | undefined} */
   let timer;
   return Promise.race([
     work.catch(() => null),
-    new Promise((/** @type {(v: null) => void} */ done) => { timer = setTimeout(() => done(null), 2500); }),
+    new Promise((/** @type {(v: null) => void} */ done) => { timer = setTimeout(() => done(null), ms); }),
   ]).finally(() => clearTimeout(timer));
 };
 
@@ -20,6 +23,29 @@ async function keepCopy(/** @type {import('../server/feed.js').Feed} */ feed) {
   savedAt = Date.now();
   await quickly(database().then((db) => db.query(
     'insert into feed_copy (id, body) values (1, $1) on conflict (id) do update set body = excluded.body, saved_at = now()', [JSON.stringify(feed)])));
+}
+
+/** @type {{raw: import('../server/feed.js').Feed, ready: Promise<import('../server/feed.js').Feed>} | null} */
+let dressed = null;
+
+/** Adds logos and sends alerts, once for each reading of the sources. @param {import('../server/feed.js').Feed} raw */
+function dress(raw) {
+  if (dressed?.raw !== raw) {
+    const ready = (async () => {
+      const db = hasDatabase() ? await quickly(database()) : null;
+      const jobs = (db && (await quickly(withLogos(raw.jobs, db), 4000))) || (await withLogos(raw.jobs, null));
+      const feed = { ...raw, jobs };
+      // Nobody waits for these: the list is answered first.
+      waitUntil((async () => {
+        await keepCopy(feed);
+        // A preview shares the database, and must not use up or send the real alerts.
+        if (db && (process.env.VERCEL_ENV ?? 'production') === 'production') await quickly(announce(db, raw.jobs), 15_000);
+      })());
+      return feed;
+    })();
+    dressed = { raw, ready };
+  }
+  return dressed.ready;
 }
 
 async function lastCopy() {
@@ -32,17 +58,15 @@ async function lastCopy() {
   return { ...feed, jobs: feed.jobs.filter((j) => !j.deadline || j.deadline > now) };
 }
 
-// Vercel's CDN keeps the answer for 2 minutes, then refreshes it in the
-// background, so the sources are read at most about once every 2 minutes.
+// Vercel's CDN keeps the answer for 45 seconds, then refreshes it in the
+// background, so any number of visitors costs about one read a minute.
 const answer = (/** @type {unknown} */ feed) => Response.json(feed, {
-  headers: { 'cache-control': 'public, max-age=0, s-maxage=120, stale-while-revalidate=86400' },
+  headers: { 'cache-control': 'public, max-age=0, s-maxage=45, stale-while-revalidate=86400' },
 });
 
 export async function GET() {
   try {
-    const feed = await getFeed();
-    await keepCopy(feed);
-    return answer(feed);
+    return answer(await dress(await getFeed()));
   } catch (err) {
     console.error('feed failed:', err instanceof Error ? err.message : 'unknown');
     const copy = await lastCopy();

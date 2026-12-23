@@ -13,6 +13,7 @@ export function Footer() {
         <ul>
           <li><Link className="textlink" to="/refer">Refer students from your company</Link></li>
           <li><Link className="textlink" to="/programs#portals">Official career portals</Link></li>
+          <li><Link className="textlink" to="/app">Get the app and alerts</Link></li>
           <li><Link className="textlink" to="/privacy">Privacy and your data</Link></li>
         </ul>
       </div>

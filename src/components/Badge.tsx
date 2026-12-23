@@ -4,13 +4,13 @@ import { plural, shortDate } from '../lib/format';
 import type { Referrer } from '../types/live';
 import { Mark } from './Mark';
 
-type Shown = Pick<Referrer, 'name' | 'title' | 'company' | 'companySlug' | 'domain' | 'helpsWith' | 'verifiedAt'> & { referredCount?: number };
+type Shown = Pick<Referrer, 'name' | 'title' | 'company' | 'companySlug' | 'domain' | 'helpsWith' | 'verifiedAt'> & { referredCount?: number; logo?: string | null };
 
 export function Badge({ person, children }: { person: Shown; children?: ReactNode }) {
   return (
     <article className="badge">
       <div className="who">
-        <Mark name={person.company} slug={person.companySlug} />
+        <Mark name={person.company} slug={person.companySlug} logo={person.logo} />
         <div><b>{person.name}</b><span className="muted">{person.title}, {person.company}</span></div>
       </div>
       <p className="say">{person.helpsWith}</p>
