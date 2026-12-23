@@ -8,8 +8,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffc629",
-  "theme_color": "#ffc629",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "categories": ["education", "business", "productivity"],
   "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
   "icons": [

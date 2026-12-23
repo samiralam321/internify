@@ -50,6 +50,11 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 - `server/openings.js` opens each job's own page about every 3 hours. Two "gone" answers in a row hide the role. A site that refuses to answer changes nothing, and some sites show closed jobs as open, so a few can stay until they are 45 days old.
 - LinkedIn is linked, not copied. Its rules forbid automated reading (see its `robots.txt`), so `LinkedInRow.tsx` opens its own Easy Apply search.
 
+## The phone app
+
+- Android paints its bottom button bar with `theme_color` from `public/manifest.webmanifest`. It is one fixed colour, so it matches the white tab bar. The top bar follows the batch through the `theme-color` tag. An installed app picks up a new manifest only when Chrome updates it, or when it is installed again.
+- `src/lib/motion.ts` has the page fade and the touch ripple, `openTab` in `src/lib/router.tsx` makes each tab remember its place, and `PullToRefresh.tsx` and `Snackbar.tsx` do what their names say.
+
 ## Updates and alerts
 
 - `.github/workflows/check-roles.yml` opens the feed about every 5 minutes, so alerts go out when nobody is on the site. GitHub can run it late, and pauses it after 60 days without a commit.

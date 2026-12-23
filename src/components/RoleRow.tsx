@@ -2,6 +2,7 @@ import { Bookmark } from 'lucide-react';
 import { tick } from '../lib/device';
 import { ago, closes } from '../lib/format';
 import { asItem, batchText, KIND, payText } from '../lib/role';
+import { say } from '../lib/snack';
 import { track, untrack, useTracker } from '../lib/tracker';
 import type { LiveRole } from '../types/live';
 import { Mark } from './Mark';
@@ -19,7 +20,12 @@ interface Props {
 
 /** One line of the list. The whole row opens the role; the bookmark is the only other target. */
 export function RoleRow({ role, now, isNew, open, onOpen, canRefer }: Props) {
-  const saved = Boolean(useTracker()[role.id]);
+  const kept = useTracker()[role.id];
+  const saved = Boolean(kept);
+  const flip = () => {
+    tick();
+    if (kept) { untrack(role.id); say('Removed from your tracker', { label: 'Undo', run: () => track(kept, kept.stage) }); } else { track(asItem(role), 'saved'); say('Saved to your tracker'); }
+  };
   const company = role.company ?? '';
   return (
     <li className={`role${open ? ' open' : ''}`} id={`role-${role.id}`}>
@@ -27,7 +33,7 @@ export function RoleRow({ role, now, isNew, open, onOpen, canRefer }: Props) {
       <div className="what">
         <button type="button" className="name" aria-current={open ? 'true' : undefined} onClick={onOpen}>{role.title}</button>
         {isNew && <span className="new">New</span>}
-        <p className="where">{company && <b>{company}</b>}{[KIND[role.kind], role.location].filter(Boolean).map((x, i) => <span key={x}>{company || i ? ' · ' : ''}{x}</span>)}</p>
+        <p className="where">{company && <b>{company}</b>}{company && '\u00a0· '}{[KIND[role.kind], role.location].filter(Boolean).join('\u00a0· ')}</p>
       </div>
       <div className="meta">
       <div className="facts">
@@ -39,7 +45,7 @@ export function RoleRow({ role, now, isNew, open, onOpen, canRefer }: Props) {
         {role.deadline && <p className={Date.parse(role.deadline) - now < 3 * 86_400_000 ? 'soon' : ''}>{closes(role.deadline, now)}</p>}
       </div>
       </div>
-      <button type="button" className="save" aria-pressed={saved} aria-label={saved ? `Remove ${role.title} from tracker` : `Save ${role.title}`} title={saved ? 'In your tracker' : 'Save'} onClick={() => { tick(); if (saved) untrack(role.id); else track(asItem(role), 'saved'); }}>
+      <button type="button" className="save" aria-pressed={saved} aria-label={saved ? `Remove ${role.title} from tracker` : `Save ${role.title}`} title={saved ? 'In your tracker' : 'Save'} onClick={flip}>
         <Bookmark size={20} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
       </button>
     </li>

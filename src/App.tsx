@@ -2,20 +2,30 @@ import { Component, Suspense, lazy, useEffect, useRef, type ReactNode } from 're
 import { ApplyPrompt } from './components/ApplyPrompt';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
+import { Snackbar } from './components/Snackbar';
 import { CACHE, DataProvider } from './lib/api';
 import { applyBatchColour } from './lib/batch';
 import { Link, useRoute } from './lib/router';
 import { Home } from './pages/Home';
 
+const LOAD = {
+  Programs: () => import('./pages/Programs'),
+  Referrals: () => import('./pages/Referrals'),
+  Refer: () => import('./pages/Refer'),
+  Tracker: () => import('./pages/Tracker'),
+  Review: () => import('./pages/Review'),
+  GetApp: () => import('./pages/GetApp'),
+  Privacy: () => import('./pages/Privacy'),
+};
 const PAGES: Record<string, { title: string; Page: React.ComponentType }> = {
   '/': { title: 'Internify: live internships and jobs for your batch', Page: Home },
-  '/programs': { title: 'Yearly programs | Internify', Page: lazy(() => import('./pages/Programs')) },
-  '/referrals': { title: 'Get a referral | Internify', Page: lazy(() => import('./pages/Referrals')) },
-  '/refer': { title: 'Refer students | Internify', Page: lazy(() => import('./pages/Refer')) },
-  '/tracker': { title: 'Your tracker | Internify', Page: lazy(() => import('./pages/Tracker')) },
-  '/review': { title: 'Review referrers | Internify', Page: lazy(() => import('./pages/Review')) },
-  '/app': { title: 'Get the app | Internify', Page: lazy(() => import('./pages/GetApp')) },
-  '/privacy': { title: 'Privacy | Internify', Page: lazy(() => import('./pages/Privacy')) },
+  '/programs': { title: 'Yearly programs | Internify', Page: lazy(LOAD.Programs) },
+  '/referrals': { title: 'Get a referral | Internify', Page: lazy(LOAD.Referrals) },
+  '/refer': { title: 'Refer students | Internify', Page: lazy(LOAD.Refer) },
+  '/tracker': { title: 'Your tracker | Internify', Page: lazy(LOAD.Tracker) },
+  '/review': { title: 'Review referrers | Internify', Page: lazy(LOAD.Review) },
+  '/app': { title: 'Get the app | Internify', Page: lazy(LOAD.GetApp) },
+  '/privacy': { title: 'Privacy | Internify', Page: lazy(LOAD.Privacy) },
 };
 
 function NotFound() {
@@ -42,6 +52,11 @@ export function App() {
   const page = Object.hasOwn(PAGES, path) ? PAGES[path] : undefined;
   useEffect(() => applyBatchColour(), []);
   useEffect(() => {
+    // Fetch the other tabs once this one is settled, so they open at once.
+    const t = setTimeout(() => { for (const load of [LOAD.Referrals, LOAD.Programs, LOAD.Tracker]) load().catch(() => { /* tried again when opened */ }); }, 2500);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
     document.title = page?.title ?? 'Not found | Internify';
     // Move screen readers to the new page, but not on the first load.
     if (first.current) first.current = false; else main.current?.focus({ preventScroll: true });
@@ -54,6 +69,7 @@ export function App() {
       </main>
       <Footer />
       <ApplyPrompt />
+      <Snackbar />
     </DataProvider>
   );
 }

@@ -1,9 +1,10 @@
-import { Bookmark, Briefcase, GraduationCap, Handshake } from 'lucide-react';
+import { Bookmark, Briefcase, Download, GraduationCap, Handshake } from 'lucide-react';
 import { isDue, useAsks } from '../lib/asks';
 import { useNow } from '../lib/format';
-import { Link, useRoute } from '../lib/router';
-import { isInstalled } from '../lib/device';
+import { Link, openTab, useRoute } from '../lib/router';
+import { isInstalled, tick, useMedia } from '../lib/device';
 import { useTracker } from '../lib/tracker';
+import { AlertIcon } from './AlertButton';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
 const ITEMS = [
@@ -17,6 +18,7 @@ export function Header() {
   const { path } = useRoute();
   const count = Object.keys(useTracker()).length;
   const now = useNow(600_000);
+  const phone = useMedia('(max-width: 46rem)');
   const due = useAsks().filter((a) => isDue(a, now)).length;
   const current = (to: string) => (path === to ? ('page' as const) : undefined);
   return (
@@ -34,14 +36,15 @@ export function Header() {
             ))}
           </nav>
           <div className="end">
-            {!isInstalled() && <Link to="/app" className="onband">Get the app</Link>}
+            {!isInstalled() && (phone ? <Link to="/app" className="onband square" aria-label="Get the app"><Download size={18} aria-hidden="true" /></Link> : <Link to="/app" className="onband">Get the app</Link>)}
+            {phone && <AlertIcon />}
             <ThemeToggleButton />
           </div>
         </div>
       </header>
       <nav className="tabs" aria-label="Main, bottom">
         {ITEMS.map(({ to, label, Icon }) => (
-          <Link key={to} to={to} aria-current={current(to)}><Icon size={20} aria-hidden="true" />{label}{to === '/referrals' && due > 0 && <span className="due">{due}<span className="sr"> to follow up</span></span>}</Link>
+          <Link key={to} to={to} aria-current={current(to)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); tick(); openTab(to); }}><Icon size={20} aria-hidden="true" />{label}{to === '/referrals' && due > 0 && <span className="due">{due}<span className="sr"> to follow up</span></span>}</Link>
         ))}
       </nav>
     </>

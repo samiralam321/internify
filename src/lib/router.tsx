@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+import { changePage } from './motion';
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
@@ -8,12 +9,21 @@ const subscribe = (fn: () => void) => {
   return () => { listeners.delete(fn); window.removeEventListener('popstate', fn); };
 };
 
-/** `layer` marks something opened on top of the page, which the Back button closes. */
-export function navigate(to: string, { replace = false, keepScroll = false, layer = false } = {}) {
+/** Scrolls to where someone left off, waiting for the page to be long enough. */
+export function settle(y: number, tries = 10) {
+  window.scrollTo(0, y);
+  if (y > 0 && tries > 0 && window.scrollY < y - 2) setTimeout(() => settle(y, tries - 1), 40);
+}
+
+/** `layer` marks something opened on top of the page, which the Back button closes; `tab` marks a tab opened from Home. */
+export function navigate(to: string, { replace = false, keepScroll = false, layer = false, tab = false, y = 0 } = {}) {
   const samePath = new URL(to, window.location.href).pathname === window.location.pathname;
-  window.history[replace ? 'replaceState' : 'pushState'](replace ? window.history.state : layer ? { layer } : null, '', to);
-  emit();
-  if (!keepScroll && !samePath) window.scrollTo(0, 0);
+  const go = () => {
+    window.history[replace ? 'replaceState' : 'pushState'](replace ? window.history.state : layer ? { layer } : tab ? { tab } : null, '', to);
+    emit();
+    if (!keepScroll && !samePath) settle(y);
+  };
+  if (samePath) go(); else changePage(go);
 }
 
 /** Current path and query; re-renders on navigation. */
@@ -36,6 +46,23 @@ export function setQuery(changes: Record<string, string | null>, { layer = false
 /** Closes what `layer` opened. A shared link has nothing behind it, so there the value is just removed. */
 export function closeLayer(key: string) {
   if (window.history.state?.layer) window.history.back(); else setQuery({ [key]: null });
+}
+
+const left = new Map<string, { url: string; y: number }>();
+
+/**
+ * Bottom tabs behave as they do in an Android app: each remembers its place,
+ * tapping the open one goes to the top, and Back returns to Home, then leaves.
+ */
+export function openTab(to: string) {
+  const { pathname, search } = window.location;
+  if (pathname === to) { window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
+  left.set(pathname, { url: pathname + search, y: window.scrollY });
+  const back = left.get(to);
+  if (to === '/' && window.history.state?.tab) {
+    window.addEventListener('popstate', () => settle(back?.y ?? 0), { once: true });
+    window.history.back();
+  } else navigate(back?.url ?? to, { tab: pathname === '/', replace: Boolean(window.history.state?.tab), y: back?.y });
 }
 
 export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
