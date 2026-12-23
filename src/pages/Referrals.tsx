@@ -1,100 +1,252 @@
-import { Search } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { ArrowUpRight, GraduationCap, Megaphone, Search, Users, type LucideIcon } from 'lucide-react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Badge } from '../components/Badge';
+import { Mark } from '../components/Mark';
 import { SignIn } from '../components/SignIn';
 import { act, useAction, useFeed, useReferrals } from '../lib/api';
-import { BATCHES, finalYear, useBatch } from '../lib/batch';
-import { ago, closes, plural, useNow } from '../lib/format';
-import { Link, navigate, setQuery, useRoute } from '../lib/router';
-import type { Me, Referrer, RequestStatus, SentRequest } from '../types/live';
+import { WAIT_DAYS, addAsk, changeAsk, isDue, removeAsk, saveDetails, useAsks, useDetails, type Ask } from '../lib/asks';
+import { BATCHES, fit, useBatch } from '../lib/batch';
+import { ago, closes, useNow } from '../lib/format';
+import { LISTED_MAX, NOTE_MAX, findPosts, findSeniors, findTeam, firstName, followUp, fullMessage, gmailLink, isWebLink, mailLink, shortNote, subject, teamOf, withHttps, type Target } from '../lib/message';
+import { asItem } from '../lib/role';
+import { Link, setQuery, useRoute } from '../lib/router';
+import type { LiveRole, Referrer, RequestStatus, SentRequest } from '../types/live';
 
-const STATUS: Record<RequestStatus, string> = { sent: 'Waiting for an answer', accepted: 'Said yes', referred: 'Referred', declined: 'Declined', withdrawn: 'Withdrawn', expired: 'No answer in 7 days' };
+type Opening = Target & { roleId: string | null; slug?: string | null; logo?: string | null };
+const openingOf = (r: LiveRole): Opening => { const { id, ...item } = asItem(r); return { ...item, roleId: id }; };
 
-function StudentForm({ me, onSaved }: { me: Me; onSaved?: () => void }) {
-  const { reload } = useReferrals();
-  const { busy, error, run } = useAction();
-  const picked = useBatch();
-  const s = me.student;
-  const save = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.currentTarget));
-    void run(async () => { await act('student.save', body); await reload(); onSaved?.(); });
-  };
+async function copy(text: string) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { window.prompt('Copy this', text); return false; }
+}
+
+/** Brings the first step to the top once the new content is on the page. */
+const toSteps = () => requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('steps')?.scrollIntoView()));
+
+function Step({ n, title, children, aside, later = false }: { n: number; title: string; children: ReactNode; aside?: ReactNode; later?: boolean }) {
   return (
-    <form className="form" onSubmit={save}>
-      <div className="two">
-        <div className="field"><label htmlFor="name">Full name</label><input id="name" name="name" className="input" required minLength={2} maxLength={80} autoComplete="name" defaultValue={s?.name} /></div>
-        <div className="field"><label htmlFor="batch">Graduation year</label><select id="batch" name="batch" className="input" defaultValue={s?.batch ?? (picked === 'all' ? finalYear : picked)}>{[...new Set([...BATCHES, s?.batch ?? finalYear])].sort().map((b) => <option key={b}>{b}</option>)}</select></div>
-      </div>
-      <div className="field"><label htmlFor="college">College</label><input id="college" name="college" className="input" required minLength={2} maxLength={120} defaultValue={s?.college} /></div>
-      <div className="field"><label htmlFor="resumeUrl">Resume link</label><input id="resumeUrl" name="resumeUrl" className="input" required maxLength={600} inputMode="url" placeholder="drive.google.com/file/…" defaultValue={s?.resumeUrl} /><span className="hint">Set it so anyone with the link can view. Remove your phone number and home address first.</span></div>
-      <div className="field"><label htmlFor="profileUrl">LinkedIn, GitHub or portfolio (optional)</label><input id="profileUrl" name="profileUrl" className="input" maxLength={600} inputMode="url" defaultValue={s?.profileUrl ?? ''} /></div>
-      {error && <p className="note bad" role="alert">{error}</p>}
-      <div><button className="btn solid" disabled={busy}>{busy ? 'Saving…' : 'Save and continue'}</button></div>
-    </form>
+    <section className={`step${later ? ' later' : ''}`} aria-labelledby={`step-${n}`}>
+      <span className="num" aria-hidden="true">{n}</span>
+      <header><h2 id={`step-${n}`}><span className="sr">Step {n}: </span>{title}</h2>{aside}</header>
+      <div className="inside">{children}</div>
+    </section>
   );
 }
 
-function RequestForm({ person, me }: { person: Referrer; me: Me | null }) {
-  const { query } = useRoute();
-  const { feed } = useFeed();
-  const { reload } = useReferrals();
-  const { busy, error, run } = useAction();
-  const roles = (feed?.jobs ?? []).filter((j) => j.companySlug === person.companySlug && j.kind !== 'challenge');
-  const [choice, setChoice] = useState(() => roles.find((r) => r.id === query.get('role'))?.id ?? roles[0]?.id ?? 'other');
-  const [title, setTitle] = useState('');
-  const [url, setUrl] = useState('');
-  const [note, setNote] = useState('');
-  const role = roles.find((r) => r.id === choice);
-  const send = (e: FormEvent) => {
+/* ------------------------------------------------------------------ 1. the role */
+
+function PickRole({ onPick, startWith }: { onPick: (o: Opening) => void; startWith: { slug: string; name: string } | null }) {
+  const { feed, error } = useFeed();
+  const batch = useBatch();
+  const [text, setText] = useState(startWith?.name ?? '');
+  const [own, setOwn] = useState(false);
+  const roles = useMemo(() => {
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    return (feed?.jobs ?? []).filter((j) => j.company && j.kind !== 'challenge' && (words.length ? words.every((w) => `${j.company} ${j.title}`.toLowerCase().includes(w)) : fit(j, batch) !== 'no'));
+  }, [feed, text, batch]);
+  const manual = own || (!feed && Boolean(error)) || Boolean(feed && !roles.length && text.trim());
+
+  const add = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    void run(async () => {
-      await act('request.create', { referrerId: person.id, jobTitle: role?.title ?? title, jobUrl: role?.applyUrl ?? url, note });
-      await reload();
-      navigate('/referrals?done=1');
-    });
+    const f = new FormData(e.currentTarget);
+    const link = e.currentTarget.elements.namedItem('url') as HTMLInputElement;
+    if (!isWebLink(link.value)) { link.setCustomValidity('Paste the full link to the opening.'); link.reportValidity(); return; }
+    onPick({ company: String(f.get('company')).trim(), title: String(f.get('title')).trim(), url: withHttps(link.value), roleId: null });
   };
-  const step = !me ? 1 : !me.student ? 2 : 3;
+
   return (
-    <div className="split">
-      <div className="panel stack">
-        <h2>{['Confirm your email', 'What they will see about you', `Ask ${person.name}`][step - 1]}</h2>
-        {!me && <SignIn />}
-        {me && !me.student && <StudentForm me={me} />}
-        {me?.student && (
-          <form className="form" onSubmit={send}>
-            <div className="field"><label htmlFor="role">Role at {person.company}</label>
-              <select id="role" className="input" value={role ? choice : 'other'} onChange={(e) => setChoice(e.target.value)}>
-                {roles.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}<option value="other">Another role</option>
-              </select></div>
-            {!role && <div className="two">
-              <div className="field"><label htmlFor="jt">Job title</label><input id="jt" className="input" required minLength={2} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-              <div className="field"><label htmlFor="ju">Link to the opening</label><input id="ju" className="input" required inputMode="url" maxLength={600} value={url} onChange={(e) => setUrl(e.target.value)} /></div>
-            </div>}
-            <div className="field"><label htmlFor="note">Why you fit this role</label>
-              <textarea id="note" className="input" required minLength={40} maxLength={700} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Name one thing you built or did that matches the role, and what came of it." />
-              <span className="hint">{note.trim().length < 40 ? `At least ${40 - note.trim().length} more characters.` : `${700 - note.length} characters left.`}</span></div>
-            <p className="muted">They will see your name, college, batch, resume and this note. They see your email only if they say yes.</p>
-            {error && <p className="note bad" role="alert">{error}</p>}
-            <div className="actions"><button className="btn solid" disabled={busy}>{busy ? 'Sending…' : `Send to ${person.name}`}</button><button type="button" className="btn" onClick={() => setQuery({ to: null })}>Back</button></div>
-          </form>
-        )}
-      </div>
-      <Badge person={person}><p className="muted">Can take {plural(person.slotsLeft, 'more request')} this week</p></Badge>
+    <div className="stack" style={{ gap: '1rem' }}>
+      <div className="search"><Search size={18} aria-hidden="true" /><label className="sr" htmlFor="find">Company or role</label>
+        <input id="find" className="input" type="search" autoComplete="off" placeholder="Company or role" value={text} onChange={(e) => { setText(e.target.value); setOwn(false); }} /></div>
+      {!feed && !error && <p className="muted">Loading the latest roles…</p>}
+      {!manual && roles.length > 0 && (
+        <ul className="picks">{roles.slice(0, 6).map((r) => (
+          <li key={r.id}><button type="button" onClick={() => onPick(openingOf(r))}><Mark name={r.company ?? r.title} slug={r.companySlug} logo={r.logo} /><span><b>{r.title}</b><span className="muted">{r.company}{r.location && ` · ${r.location}`}</span></span></button></li>
+        ))}</ul>
+      )}
+      {!manual && feed && <p className="muted">{roles.length > 6 && `Showing the newest 6 of ${roles.length}. Search to see others. `}<button type="button" className="textlink" onClick={() => setOwn(true)}>My role is not here</button></p>}
+      {manual && (
+        <form className="form panel" onSubmit={add}>
+          <p>{own || !text.trim() ? 'Add any opening you found elsewhere.' : `Nothing listed for “${text.trim()}”. You can still ask: add the opening yourself.`}</p>
+          <div className="two">
+            <div className="field"><label htmlFor="oc">Company</label><input key={text} id="oc" name="company" className="input" required minLength={2} maxLength={80} defaultValue={text.trim()} /></div>
+            <div className="field"><label htmlFor="ot">Role</label><input id="ot" name="title" className="input" required minLength={2} maxLength={120} placeholder="Software Engineer Intern" /></div>
+          </div>
+          <div className="field"><label htmlFor="ou">Link to the opening</label><input id="ou" name="url" className="input" required maxLength={600} inputMode="url" placeholder="company.com/careers/…" onInput={(e) => e.currentTarget.setCustomValidity('')} /></div>
+          <div className="actions"><button className="btn solid">Use this role</button>{own && <button type="button" className="btn" onClick={() => setOwn(false)}>Back to the list</button>}</div>
+        </form>
+      )}
     </div>
   );
 }
 
-function Sent({ r, now }: { r: SentRequest; now: number }) {
+/* ------------------------------------------------------------------ 2. the person */
+
+function Way({ href, Icon, title, children }: { href: string; Icon: LucideIcon; title: string; children: ReactNode }) {
+  return (
+    <li><a href={href} target="_blank" rel="noopener noreferrer"><Icon size={22} aria-hidden="true" /><span><b>{title}</b><span className="muted">{children}</span></span><ArrowUpRight size={18} aria-hidden="true" /><span className="sr"> (opens LinkedIn in a new tab)</span></a></li>
+  );
+}
+
+function FindPerson({ opening, people, chosen, onChoose }: { opening: Opening; people: Referrer[]; chosen: Referrer | null; onChoose: (p: Referrer | null) => void }) {
+  const { college } = useDetails();
+  const { company, title } = opening;
+  return (
+    <div className="stack" style={{ gap: '1rem' }}>
+      {people.length > 0 && <>
+        <p>These people proved they work at {company} and take requests here.</p>
+        <div className="badges">{people.map((p) => (
+          <Badge key={p.id} person={p}><button type="button" className={`btn${chosen?.id === p.id ? '' : ' solid'}`} aria-pressed={chosen?.id === p.id} onClick={() => onChoose(chosen?.id === p.id ? null : p)}>{chosen?.id === p.id ? 'Chosen' : `Ask ${firstName(p.name)}`}</button></Badge>
+        ))}</div>
+        <p>Or look for someone else on LinkedIn:</p>
+      </>}
+      <ul className="ways">
+        <Way href={findPosts(company)} Icon={Megaphone} title="People who posted about referrals">Newest posts that mention {company} and referrals. Start here: someone may already be offering.</Way>
+        <Way href={findTeam(company, title)} Icon={Users} title="Someone in the team">Searches for “{teamOf(title) || title}” at {company}.</Way>
+        {college.trim() && <Way href={findSeniors(company, college)} Icon={GraduationCap} title="Seniors from your college">People from {college.trim()} at {company}.</Way>}
+      </ul>
+      <p className="muted">Ask an engineer, analyst or manager who would work with you. HR and interns usually cannot refer. Check that their profile says they work there now.</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ 3. the note */
+
+type Kind = 'full' | 'short';
+
+function SendNote({ opening, listed, onSent }: { opening: Opening; listed: Referrer | null; onSent: (person: string) => void }) {
+  const { me, reload } = useReferrals();
+  const { busy, error, run } = useAction();
+  const saved = useDetails();
+  const mine = me?.student;
+  // Someone who used an older version of this page already gave us these.
+  const d = saved.name || !mine ? saved : { ...saved, name: mine.name, college: mine.college, batch: mine.batch, resume: mine.resumeUrl };
+  const ready = d.name.trim().length > 1 && d.college.trim().length > 1 && isWebLink(d.resume);
+  const [editing, setEditing] = useState(!ready);
+  const [person, setPerson] = useState('');
+  const [email, setEmail] = useState('');
+  const [picked, setKind] = useState<Kind>('full');
+  const [edits, setEdits] = useState<Partial<Record<Kind | 'listed', string>>>({});
+  const [left, setLeft] = useState<'mail' | 'copy' | null>(null);
+  const [signing, setSigning] = useState(false);
+  const [phone] = useState(() => window.matchMedia('(pointer: coarse)').matches);
+
+  const kind = listed ? 'listed' : picked;
+  const name = listed ? listed.name : person;
+  const written = kind === 'short' ? shortNote(d, opening, name, d.proof) : fullMessage(d, opening, name, d.proof, { links: kind === 'full' });
+  const text = edits[kind] ?? written;
+  const max = { short: NOTE_MAX, listed: LISTED_MAX, full: 3000 }[kind];
+  const set = (change: Partial<typeof saved>) => saveDetails({ ...d, ...change });
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const link = e.currentTarget.elements.namedItem('resume') as HTMLInputElement | null;
+    if (link && !isWebLink(link.value)) { link.setCustomValidity('Paste the full link to your resume.'); link.reportValidity(); return; }
+    if (listed) {
+      if (!me) { setSigning(true); return; }
+      void run(async () => {
+        await act('student.save', { name: d.name, batch: d.batch, college: d.college, resumeUrl: withHttps(d.resume), profileUrl: mine?.profileUrl ?? '' });
+        await act('request.create', { referrerId: listed.id, jobTitle: opening.title, jobUrl: opening.url, note: text });
+        await reload();
+        onSent(firstName(listed.name));
+      });
+      return;
+    }
+    const by = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+    if (by === 'mail') {
+      const about = subject(d, opening);
+      if (phone) window.location.href = mailLink(email, about, text); else window.open(gmailLink(email, about, text), '_blank', 'noopener');
+      setLeft('mail');
+    } else void copy(text).then(() => setLeft('copy'));
+  };
+  const done = () => {
+    addAsk({ title: opening.title, company: opening.company, url: opening.url, roleId: opening.roleId, slug: opening.slug, logo: opening.logo, person: person.trim() });
+    onSent(firstName(person));
+  };
+
+  return (
+    <>
+      <form className="compose" onSubmit={submit}>
+        <div className="form">
+          {editing ? <>
+            <div className="field"><label htmlFor="name">Your full name</label><input id="name" className="input" required minLength={2} maxLength={80} autoComplete="name" value={d.name} onChange={(e) => set({ name: e.target.value })} /></div>
+            <div className="two">
+              <div className="field"><label htmlFor="college">College</label><input id="college" className="input" required minLength={2} maxLength={120} value={d.college} onChange={(e) => set({ college: e.target.value })} /></div>
+              <div className="field"><label htmlFor="batch">Graduation year</label><select id="batch" className="input" value={d.batch} onChange={(e) => set({ batch: Number(e.target.value) })}>{[...new Set([...BATCHES, d.batch])].sort().map((b) => <option key={b}>{b}</option>)}</select></div>
+            </div>
+            <div className="field"><label htmlFor="resume">Resume link</label><input id="resume" name="resume" className="input" required maxLength={600} inputMode="url" placeholder="drive.google.com/file/…" value={d.resume} onInput={(e) => e.currentTarget.setCustomValidity('')} onChange={(e) => set({ resume: e.target.value })} /><span className="hint">Let anyone with the link view it.</span></div>
+          </> : <p className="note">{d.name.trim()}, {d.college.trim()}, {d.batch}. <button type="button" className="textlink" onClick={() => setEditing(true)}>Change my details</button></p>}
+          <div className="field"><label htmlFor="proof">One thing you did that fits this role</label><textarea id="proof" className="input" style={{ minHeight: '5.5rem' }} required minLength={15} maxLength={300} value={d.proof} onChange={(e) => set({ proof: e.target.value })} placeholder="I built a payments dashboard in React that 300 students used." /></div>
+          {!listed && <div className="two">
+            <div className="field"><label htmlFor="person">Their first name</label><input id="person" className="input" required maxLength={60} autoComplete="off" value={person} onChange={(e) => setPerson(e.target.value)} /></div>
+            {picked === 'full' && <div className="field"><label htmlFor="to">Their email, if they shared it</label><input id="to" className="input" type="email" maxLength={200} autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} /></div>}
+          </div>}
+        </div>
+        <div className="letter">
+          {!listed && <div className="chips" role="group" aria-label="Which note">
+            <button type="button" className="chip" aria-pressed={picked === 'full'} onClick={() => { setKind('full'); setLeft(null); }}>Email or message</button>
+            <button type="button" className="chip" aria-pressed={picked === 'short'} onClick={() => { setKind('short'); setLeft(null); }}>LinkedIn invite</button>
+          </div>}
+          {kind === 'full' && <p className="subject"><span className="muted">Subject</span> {subject(d, opening)}</p>}
+          <label className="sr" htmlFor="text">Your note</label>
+          <textarea id="text" className={`input ${kind}`} required minLength={40} maxLength={max} value={text} onChange={(e) => setEdits({ ...edits, [kind]: e.target.value })} />
+          <p className="muted small">
+            {kind === 'short' ? `${text.length} of ${NOTE_MAX} letters, the most a free LinkedIn account can add to an invite. ` : kind === 'listed' ? `${firstName(name)} also gets your resume and the job link, and your email only after saying yes. ` : 'You can edit this before it goes. '}
+            {edits[kind] !== undefined && <button type="button" className="textlink" onClick={() => setEdits({ ...edits, [kind]: undefined })}>Write it again for me</button>}
+          </p>
+          {error && <p className="note bad" role="alert">{error}</p>}
+          <div className="actions">
+            {listed ? <button className="btn solid" disabled={busy || (signing && !me)}>{busy ? 'Sending…' : `Send to ${firstName(listed.name)}`}</button>
+              : kind === 'full' ? <><button className="btn solid" value="mail">{phone ? 'Open in my email app' : 'Open in Gmail'}</button><button className="btn" value="copy">Copy</button></>
+                : <button className="btn solid" value="copy">Copy the note</button>}
+          </div>
+          {left && !listed && (
+            <div className="note good" role="status">
+              <p><b>{left === 'copy' ? 'Copied. Paste it to them on LinkedIn.' : 'Your email is ready. Press send there.'}</b> Come back when it is sent, and we will remind you here to follow up in a week.</p>
+              <div className="actions" style={{ marginTop: '0.75rem' }}><button type="button" className="btn small solid" onClick={done}>I sent it</button><button type="button" className="btn small" onClick={() => setLeft(null)}>Not yet</button></div>
+            </div>
+          )}
+        </div>
+      </form>
+      {listed && signing && !me && <div className="panel stack" style={{ marginTop: '1.5rem' }}><h3>Confirm your email first</h3><p className="muted">{firstName(listed.name)}’s answer goes there. After this, press send again.</p><SignIn /></div>}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ what was sent */
+
+function AskItem({ a, now }: { a: Ask; now: number }) {
+  const { name } = useDetails();
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const due = isDue(a, now);
+  const who = firstName(a.person) || 'someone';
+  const again = followUp(name, a, a.person);
+  return (
+    <li className="item">
+      <header><h3>{a.title}, {a.company}</h3><span className={`state ${a.yes ? 'accepted' : due ? 'due' : ''}`}>{a.yes ? 'Said yes' : due ? 'Time to follow up' : a.followedAt ? 'Followed up' : 'Waiting'}</span></header>
+      <p className="muted">You asked {who} {ago(a.at, now)}.{a.followedAt && !a.yes && ` You followed up ${ago(a.followedAt, now)}. If it stays quiet, ask someone else.`}{a.yes && ' Apply through the link or code they give you, so the referral counts.'}</p>
+      {open && <div className="stack" style={{ gap: '0.75rem' }}><blockquote>{again}</blockquote><div className="actions"><button type="button" className="btn small solid" onClick={() => void copy(again).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy'}</button><button type="button" className="btn small" onClick={() => { changeAsk(a.id, { followedAt: new Date().toISOString() }); setOpen(false); }}>I sent it</button></div></div>}
+      <div className="actions">
+        {!a.yes && <button type="button" className="btn small" onClick={() => changeAsk(a.id, { yes: true })}>They said yes</button>}
+        {!a.yes && !open && <button type="button" className={`btn small${due ? ' tint' : ''}`} onClick={() => { setCopied(false); setOpen(true); }}>Follow up</button>}
+        {!a.yes && <button type="button" className="btn small" onClick={() => { setQuery({ role: null, company: null, again: a.id }); toSteps(); }}>Ask someone else</button>}
+        <button type="button" className="textlink" onClick={() => removeAsk(a.id)}>Remove<span className="sr"> {a.title}, {a.company}</span></button>
+      </div>
+    </li>
+  );
+}
+
+const STATUS: Record<RequestStatus, string> = { sent: 'Waiting', accepted: 'Said yes', referred: 'Referred', declined: 'Said no', withdrawn: 'Withdrawn', expired: 'No answer in 7 days' };
+
+function SentItem({ r, now }: { r: SentRequest; now: number }) {
   const { reload } = useReferrals();
   const { busy, error, run } = useAction();
   const [reporting, setReporting] = useState(false);
   const [reason, setReason] = useState('');
-  const live = r.status === 'sent' || r.status === 'accepted';
   return (
     <li className="item">
       <header><h3>{r.jobTitle}, {r.company}</h3><span className={`state ${r.status}`}>{STATUS[r.status]}</span></header>
-      <p className="muted">Asked {r.referrerName}, {r.referrerTitle}, {ago(r.createdAt, now)}.{r.status === 'sent' && ` ${closes(r.expiresAt, now)}.`}</p>
+      <p className="muted">You asked {r.referrerName}, {r.referrerTitle}, {ago(r.createdAt, now)}.{r.status === 'sent' && ` ${closes(r.expiresAt, now)}.`}</p>
       {r.reply && <blockquote>{r.reply}</blockquote>}
       {error && <p className="note bad" role="alert">{error}</p>}
       {reporting ? (
@@ -104,103 +256,89 @@ function Sent({ r, now }: { r: SentRequest; now: number }) {
         </form>
       ) : (
         <div className="actions">
-          {live && <button type="button" className="btn small" disabled={busy} onClick={() => void run(async () => { await act('request.move', { id: r.id, status: 'withdrawn' }); await reload(); })}>Withdraw</button>}
-          {r.reported ? <span className="muted">You reported this person. We are looking into it.</span> : <button type="button" className="btn small danger" onClick={() => setReporting(true)}>Report</button>}
+          {(r.status === 'sent' || r.status === 'accepted') && <button type="button" className="btn small" disabled={busy} onClick={() => void run(async () => { await act('request.move', { id: r.id, status: 'withdrawn' }); await reload(); })}>Withdraw</button>}
+          {r.reported ? <span className="muted">You reported this person. We are looking into it.</span> : <button type="button" className="textlink" onClick={() => setReporting(true)}>Report</button>}
         </div>
       )}
     </li>
   );
 }
 
-function Nobody({ company, slug }: { company: string; slug: string }) {
+function Account() {
   const { me, reload } = useReferrals();
   const { busy, error, run } = useAction();
-  const [copied, setCopied] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const watching = me?.watches.some((w) => w.companySlug === slug);
-  const invite = async () => {
-    const text = `Do you work at ${company}? You can refer students for free on Internify. It takes a work email and two minutes: ${window.location.origin}/refer`;
-    try { await navigator.clipboard.writeText(text); setCopied(true); } catch { window.prompt('Copy this invitation', text); }
-  };
+  if (!me) return null;
   return (
-    <div className="empty">
-      <h2>No one from {company} is listed yet</h2>
-      <p>We only list people who confirmed their work mailbox at {company}, so this stays empty until one joins. We can email you when that happens, or you can invite a senior or alumnus who works there.</p>
+    <div className="stack" style={{ gap: '0.625rem' }}>
+      <p className="muted">Signed in as {me.email}. <button type="button" className="textlink" disabled={busy} onClick={() => void run(async () => { await act('logout'); await reload(); })}>Sign out</button></p>
+      {me.watches.map((w) => <p key={w.companySlug} className="muted">We email you when someone from {w.company} joins. <button type="button" className="textlink" disabled={busy} onClick={() => void run(async () => { await act('watch', { company: w.company, on: false }); await reload(); })}>Stop</button></p>)}
       {error && <p className="note bad" role="alert">{error}</p>}
-      <div className="actions">
-        <button type="button" className="btn solid" disabled={busy} onClick={() => (me ? void run(async () => { await act('watch', { company, on: !watching }); await reload(); }) : setAsking(true))}>{watching ? 'Stop telling me' : 'Tell me when someone joins'}</button>
-        <button type="button" className="btn" onClick={() => void invite()}>{copied ? 'Invitation copied' : 'Copy an invitation'}</button>
-      </div>
-      {watching && <p>We will email {me?.email} when someone from {company} joins.</p>}
-      {asking && !me && <div className="panel" style={{ width: '100%' }}><SignIn /></div>}
     </div>
   );
 }
 
+/* ------------------------------------------------------------------ the page */
+
 export default function Referrals() {
-  const { enabled, referrers, me, error, reload } = useReferrals();
+  const { referrers, me } = useReferrals();
   const { feed } = useFeed();
   const { query } = useRoute();
   const now = useNow();
-  const [text, setText] = useState('');
-  const [editing, setEditing] = useState(false);
-  const { run: runAccount, error: accountError, busy: accountBusy } = useAction();
+  const asks = useAsks();
+  const [own, setOwn] = useState<Opening | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
 
+  const roleId = query.get('role');
+  const live = feed?.jobs.find((j) => j.id === roleId && j.company);
+  const before = asks.find((a) => a.id === query.get('again'));
+  const opening: Opening | null = live ? openingOf(live) : before ?? own;
   const slug = query.get('company');
-  const role = feed?.jobs.find((j) => j.id === query.get('role'));
-  const person = referrers.find((r) => r.id === query.get('to'));
-  const companies = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const r of referrers) m.set(r.companySlug, r.company);
-    for (const j of feed?.jobs ?? []) if (j.company && j.companySlug && !m.has(j.companySlug)) m.set(j.companySlug, j.company);
-    return m;
-  }, [referrers, feed]);
-  const companyName = slug ? companies.get(slug) ?? slug.replace(/-/g, ' ') : '';
-  const shown = referrers.filter((r) => (slug ? r.companySlug === slug : `${r.company} ${r.helpsWith} ${r.title}`.toLowerCase().includes(text.toLowerCase().trim())));
+  const known = slug ? referrers.find((r) => r.companySlug === slug)?.company ?? feed?.jobs.find((j) => j.companySlug === slug)?.company : null;
+
+  const people = opening ? referrers.filter((r) => r.slotsLeft > 0 && (r.companySlug === opening.slug || r.company.toLowerCase() === opening.company.toLowerCase())) : [];
+  const listed = people.find((p) => p.id === chosen) ?? null;
+  const pick = (o: Opening) => { setSent(null); const same = feed?.jobs.find((j) => j.company?.toLowerCase() === o.company.toLowerCase()); setOwn(o.roleId ? null : { ...o, slug: same?.companySlug, logo: same?.logo }); setQuery({ role: o.roleId, company: null, again: null }); toSteps(); };
+  const reset = () => { setOwn(null); setQuery({ role: null, company: null, again: null }); };
+  const finish = (person: string) => { setSent(person); setChosen(null); reset(); window.scrollTo(0, 0); };
+  const count = asks.length + (me?.sent.length ?? 0);
+
+  const history = count > 0 && (
+    <section><h2>People you asked</h2><ul style={{ marginTop: '1rem' }}>
+      {[...asks].sort((a, b) => Number(isDue(b, now)) - Number(isDue(a, now))).map((a) => <AskItem key={a.id} a={a} now={now} />)}
+      {me?.sent.map((r) => <SentItem key={r.id} r={r} now={now} />)}
+    </ul></section>
+  );
 
   return (
     <>
       <section className="band"><div className="wrap pagehead">
-        <h1>Ask someone who really works there</h1>
-        <p>Everyone listed here opened a code sent to their company mailbox. Asking is free, and you can have three unanswered requests at a time, so each one gets read.</p>
+        <h1>Get referred by someone in the team</h1>
+        <p>Pick a role, find the right person, send the note we write for you. It goes from your own email or LinkedIn, so the reply comes straight to you.</p>
       </div></section>
       <div className="wrap page stack wide">
-        {query.get('done') && <p className="note good" role="status">Sent. We will email you when they answer. If they are busy, the request closes by itself in 7 days.</p>}
-        {error && enabled === null && <div className="empty"><h2>We could not load referrers</h2><p>{error}</p><button type="button" className="btn solid" onClick={() => void reload()}>Try again</button></div>}
-        {enabled === false && <div className="empty"><h2>Referrals open soon</h2><p>We are still setting up the email check for employees. Until it runs, nobody can be listed, because we will not show a referrer we have not verified.</p><Link className="btn solid" to="/">See live roles</Link></div>}
-        {enabled && person && <RequestForm key={person.id} person={person} me={me} />}
-        {enabled && !person && (
-          <section className="stack">
-            {role && <p className="note">For <b>{role.title}</b> at {role.company}. <button type="button" className="textlink" onClick={() => setQuery({ role: null, company: null })}>Choose another company</button></p>}
-            {!role && <div className="search" style={{ maxWidth: '30rem' }}><Search size={18} aria-hidden="true" /><label className="sr" htmlFor="company">Company</label>
-              <input id="company" className="input" type="search" list="companies" placeholder="Which company?" value={slug ? companyName : text}
-                onChange={(e) => { const v = e.target.value; const hit = [...companies].find(([, n]) => n.toLowerCase() === v.toLowerCase().trim()); setText(v); setQuery({ company: hit?.[0] ?? null }); }} />
-              <datalist id="companies">{[...companies.values()].sort().map((c) => <option key={c} value={c} />)}</datalist></div>}
-            {shown.length > 0 && <div className="badges">{shown.map((r) => <Badge key={r.id} person={r}><button type="button" className="btn solid" disabled={r.slotsLeft < 1} onClick={() => setQuery({ to: r.id, done: null })}>{r.slotsLeft ? 'Ask for a referral' : 'Full this week'}</button></Badge>)}</div>}
-            {!shown.length && slug && <Nobody key={slug} company={companyName} slug={slug} />}
-            {!shown.length && !slug && <div className="empty"><h2>{referrers.length ? 'No match for that search' : 'The first referrers are joining'}</h2><p>{referrers.length ? 'Try the full company name.' : 'Nobody is listed yet. Type a company above to be told when one of its employees joins, or send this page to a senior who works somewhere you want to be.'}</p><Link className="btn" to="/refer">I can refer students</Link></div>}
-          </section>
-        )}
-        {me && me.sent.length > 0 && !person && <section><h2>Your requests</h2><ul style={{ marginTop: '1rem' }}>{me.sent.map((r) => <Sent key={r.id} r={r} now={now} />)}</ul></section>}
-        {!person && (
-          <section className="split">
-            <div className="stack prose">
-              <h2>How we keep it real</h2>
-              <p><b>The mailbox is the proof.</b> A name or a LinkedIn link can be copied. Opening a code inside a company mailbox cannot. Personal and college addresses are refused.</p>
-              <p><b>Unknown companies wait.</b> If we do not already know a company’s email domain, a person checks it before anyone from there is listed.</p>
-              <p><b>It wears off.</b> After 90 days without confirming the mailbox again, a referrer drops off the list. People change jobs.</p>
-              <p><b>You can report.</b> Three reports take someone off the list until we have looked. Asking for money is always a reason.</p>
-              <p className="muted">A referral gets your resume read. It does not promise an interview.</p>
-            </div>
-            {me && <div className="panel stack">
-              <h3>Your details</h3>
-              {editing || !me.student ? <StudentForm me={me} onSaved={() => setEditing(false)} /> : <><p>{me.student.name}, {me.student.college}, batch of {me.student.batch}<br /><a className="textlink" href={me.student.resumeUrl} target="_blank" rel="noopener noreferrer">Resume</a></p><div><button type="button" className="btn small" onClick={() => setEditing(true)}>Edit</button></div></>}
-              <p className="muted">Signed in as {me.email}</p>
-              {accountError && <p className="note bad" role="alert">{accountError}</p>}
-              <div className="actions"><button type="button" className="btn small" disabled={accountBusy} onClick={() => void runAccount(async () => { await act('logout'); await reload(); })}>Sign out</button><Link className="textlink" to="/privacy">Delete my data</Link></div>
-            </div>}
-          </section>
-        )}
+        {sent !== null && !opening && <p className="note good" role="status"><b>{sent ? `${sent} has your note.` : 'Your note is sent.'}</b> Give it a week. Meanwhile, ask someone else for another role you want.</p>}
+        {!opening && history}
+        <div className="steps" id="steps">
+          <Step n={1} title={opening ? 'Your role' : count ? 'Ask for another role' : 'Pick a role'} aside={opening && <button type="button" className="textlink" onClick={reset}>Change</button>}>
+            {roleId && feed && !live && <p className="note" style={{ marginBottom: '1rem' }}>That role has closed. Pick another one.</p>}
+            {opening
+              ? <div className="chosen"><Mark name={opening.company} slug={opening.slug} logo={opening.logo} /><p><b>{opening.title}</b><span className="muted">{opening.company}</span></p></div>
+              : roleId && !feed ? <p className="muted">Loading the role…</p> : <PickRole key={known ?? ''} onPick={pick} startWith={slug && known ? { slug, name: known } : null} />}
+          </Step>
+          {opening && <Step n={2} title={`Find someone at ${opening.company}`}><FindPerson opening={opening} people={people} chosen={listed} onChoose={(p) => setChosen(p?.id ?? null)} /></Step>}
+          {opening && <Step n={3} title={listed ? `Send it to ${firstName(listed.name)}` : 'Send them this note'}><SendNote key={`${opening.roleId ?? opening.url}${listed?.id ?? ''}`} opening={opening} listed={listed} onSent={finish} /></Step>}
+          {!opening && <Step later n={2} title="Find someone in that team"><p className="muted">We open the right LinkedIn search for you.</p></Step>}
+          {!opening && <Step later n={3} title="Send them a note"><p className="muted">We write it from your details. Nothing goes out until you press send.</p></Step>}
+        </div>
+
+        {opening && history}
+        <div className="stack prose" style={{ gap: '0.75rem' }}>
+          <p className="muted">A referral gets your resume read. It does not promise an interview. Never pay anyone for one.</p>
+          <p className="muted">Quiet after {WAIT_DAYS} days? Follow up once, then ask the next person. What you type here stays on this device unless you send it.</p>
+          <p className="muted">Work at a company? <Link className="textlink" to="/refer">Take referral requests here</Link>.</p>
+          <Account />
+        </div>
       </div>
     </>
   );

@@ -1,11 +1,17 @@
 import { useState } from 'react';
+import { SignIn } from '../components/SignIn';
 import { act, useAction, useReferrals } from '../lib/api';
+import { forgetMe, useAsks, useDetails } from '../lib/asks';
 
 export default function Privacy() {
   const { me, reload } = useReferrals();
   const { busy, error, run } = useAction();
   const [sure, setSure] = useState(false);
   const [gone, setGone] = useState(false);
+  const [signing, setSigning] = useState(false);
+  const asks = useAsks();
+  const { name, college, resume, proof } = useDetails();
+  const kept = asks.length > 0 || Boolean(name || college || resume || proof);
   return (
     <>
       <section className="band"><div className="wrap pagehead"><h1>Privacy and your data</h1></div></section>
@@ -15,7 +21,9 @@ export default function Privacy() {
         <h2>If you turn on alerts</h2>
         <p>Your browser gives us an address for sending alerts to that one device. We store it with the batch you picked, and nothing about who you are. Turning alerts off deletes it, and so does not opening the app for four months.</p>
         <h2>If you ask for a referral</h2>
-        <p>We store your email, name, college, graduation year, resume link and requests. The person you ask sees everything except your email. They see your email only after they agree to refer you. If they decline or do not answer, your resume, links and note are hidden from them again.</p>
+        <p>Your name, college, resume link, notes and the people you asked stay on this device. When you send a note from your own email or LinkedIn, we never see it. If you use a shared computer, clear them when you are done.</p>
+        {kept && <div><button type="button" className="btn" onClick={forgetMe}>Clear my referral details from this device</button></div>}
+        <p>Some employees are listed on Internify itself. Only if you ask one of them, we store your email, name, college, graduation year, resume link and that request. The person you ask sees everything except your email. They see your email only after they agree to refer you. If they decline or do not answer, your resume, links and note are hidden from them again.</p>
         <h2>If you refer</h2>
         <p>We store your work email and badge. Students see your name, title, company and email domain, never the address itself. If we block someone, we keep a scrambled mark of their address after they delete their account, so they cannot simply start again.</p>
         <h2>Email and cookies</h2>
@@ -32,7 +40,9 @@ export default function Privacy() {
               ? <div className="actions"><button type="button" className="btn danger" disabled={busy} onClick={() => void run(async () => { await act('account.delete'); setGone(true); await reload(); })}>Yes, delete my data</button><button type="button" className="btn" onClick={() => setSure(false)}>Keep it</button></div>
               : <div><button type="button" className="btn danger" onClick={() => setSure(true)}>Delete my data</button></div>}
           </div>
-        ) : <p>Sign in on the Referrals page first, then come back here to delete your account.</p>}
+        ) : signing ? <div className="panel"><SignIn /></div> : (
+          <div className="stack"><p>Only people who sent a request to a listed employee, or who are listed, have an account. Sign in to delete yours.</p><div><button type="button" className="btn" onClick={() => setSigning(true)}>Sign in</button></div></div>
+        )}
       </div>
     </>
   );

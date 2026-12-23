@@ -1,6 +1,6 @@
 # Internify°
 
-Live internships, fresher jobs and challenges for your graduation batch, plus free referrals from employees who proved where they work.
+Live internships, fresher jobs and challenges for your graduation batch, plus an easy way to ask someone in the team for a referral.
 
 ## What it does
 
@@ -10,11 +10,23 @@ Live internships, fresher jobs and challenges for your graduation batch, plus fr
 - **Straight from employers.** Reads the public job lists of about 100 companies and keeps the internships and fresher roles in India.
 - **Closed jobs leave by themselves.** See below.
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
-- **Verified referrals.** See the rules below.
+- **Referrals in three steps.** See below.
 - **Tracker.** Saved, applied, interview, offer. Kept in the visitor's browser.
 - **Yearly programs.** 47 curated programs with official links.
 
-## How a referrer is verified
+## How asking for a referral works
+
+One page, `src/pages/Referrals.tsx`, no account needed:
+
+1. Pick a role from the list, or add any opening.
+2. Find someone in that team. The page opens LinkedIn's own search for recent referral posts, people in the team, or seniors from the same college. We do not collect or store employees' details.
+3. Send the note. `src/lib/message.ts` writes it, and it goes from the student's own mail or LinkedIn.
+
+The page then keeps track of who was asked and says when a week has passed. Details and asks stay on the device (`src/lib/asks.ts`).
+
+Employees can also list themselves at `/refer`. When one works at the chosen company, they appear first in step 2 and the note goes to them through the site, under the rules below.
+
+## How a listed employee is verified
 
 1. They open a 6-digit code sent to their company mailbox. Personal and college addresses are refused.
 2. The email domain decides the company, from the list in `server/companies.js`. They cannot type a different one.

@@ -10,7 +10,7 @@ import { Home } from './pages/Home';
 const PAGES: Record<string, { title: string; Page: React.ComponentType }> = {
   '/': { title: 'Internify: live internships and jobs for your batch', Page: Home },
   '/programs': { title: 'Yearly programs | Internify', Page: lazy(() => import('./pages/Programs')) },
-  '/referrals': { title: 'Verified referrals | Internify', Page: lazy(() => import('./pages/Referrals')) },
+  '/referrals': { title: 'Get a referral | Internify', Page: lazy(() => import('./pages/Referrals')) },
   '/refer': { title: 'Refer students | Internify', Page: lazy(() => import('./pages/Refer')) },
   '/tracker': { title: 'Your tracker | Internify', Page: lazy(() => import('./pages/Tracker')) },
   '/review': { title: 'Review referrers | Internify', Page: lazy(() => import('./pages/Review')) },

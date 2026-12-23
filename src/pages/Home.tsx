@@ -68,7 +68,7 @@ function InstallRow() {
 
 export function Home() {
   const { feed, error, waiting, showWaiting, refresh, refreshing } = useFeed();
-  const { enabled, referrers } = useReferrals();
+  const { referrers } = useReferrals();
   const { query } = useRoute();
   const batch = useBatch();
   const now = useNow();
@@ -148,7 +148,7 @@ export function Home() {
   const down = feed?.sources.filter((s) => !s.ok) ?? [];
   const filtered = Boolean(q || kind || remote || paid);
   const who = batch === 'all' ? 'across every batch' : `for the batch of ${batch}`;
-  const refer = (r: LiveRole) => (enabled ? helpers.get(r.companySlug ?? '') ?? 0 : null);
+  const refer = (r: LiveRole) => helpers.get(r.companySlug ?? '') ?? 0;
   const row = (r: LiveRole) => (
     <RoleRow key={r.id} role={r} now={now} open={shown?.id === r.id} onOpen={() => openRole(r.id)}
       isNew={Boolean(lastVisit && r.firstPostedAt > lastVisit)} canRefer={Boolean(refer(r))} />
@@ -236,9 +236,9 @@ export function Home() {
       <section className="band referband">
         <div className="wrap">
           <div>
-            <h2>Referrals from people we checked</h2>
-            <p>To offer a referral here, an employee must open a code we send to their company mailbox, and again every 90 days. You see their name, role and company domain. They see your resume. Nobody pays.</p>
-            <div className="actions"><Link className="onband" to="/referrals">Find a referrer</Link><Link className="onband" to="/refer">I can refer students</Link></div>
+            <h2>A referral gets your resume read</h2>
+            <p>Pick a role. We open the right search for people in that team and write the note for you. You send it from your own email or LinkedIn. No sign-up, no fee.</p>
+            <div className="actions"><Link className="onband" to="/referrals">Get a referral</Link></div>
           </div>
           <div>
             <h2 style={{ fontSize: '1.375rem' }}>Not sure where to start?</h2>

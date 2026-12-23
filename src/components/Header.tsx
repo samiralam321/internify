@@ -1,4 +1,6 @@
 import { Bookmark, Briefcase, GraduationCap, Handshake } from 'lucide-react';
+import { isDue, useAsks } from '../lib/asks';
+import { useNow } from '../lib/format';
 import { Link, useRoute } from '../lib/router';
 import { isInstalled } from '../lib/device';
 import { useTracker } from '../lib/tracker';
@@ -14,6 +16,8 @@ const ITEMS = [
 export function Header() {
   const { path } = useRoute();
   const count = Object.keys(useTracker()).length;
+  const now = useNow(600_000);
+  const due = useAsks().filter((a) => isDue(a, now)).length;
   const current = (to: string) => (path === to ? ('page' as const) : undefined);
   return (
     <>
@@ -25,19 +29,19 @@ export function Header() {
             {ITEMS.map(({ to, label }) => (
               <Link key={to} to={to} aria-current={current(to)}>
                 {label}{to === '/tracker' && count > 0 && <span className="n">{count}</span>}
+                {to === '/referrals' && due > 0 && <span className="due">{due}<span className="sr"> to follow up</span></span>}
               </Link>
             ))}
           </nav>
           <div className="end">
-            {!isInstalled() && <Link to="/app" className="onband plain">Get the app</Link>}
+            {!isInstalled() && <Link to="/app" className="onband">Get the app</Link>}
             <ThemeToggleButton />
-            <Link to="/refer" className="onband">I can refer</Link>
           </div>
         </div>
       </header>
       <nav className="tabs" aria-label="Main, bottom">
         {ITEMS.map(({ to, label, Icon }) => (
-          <Link key={to} to={to} aria-current={current(to)}><Icon size={20} aria-hidden="true" />{label}</Link>
+          <Link key={to} to={to} aria-current={current(to)}><Icon size={20} aria-hidden="true" />{label}{to === '/referrals' && due > 0 && <span className="due">{due}<span className="sr"> to follow up</span></span>}</Link>
         ))}
       </nav>
     </>
