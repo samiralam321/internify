@@ -50,7 +50,9 @@ export function startRipples() {
     const stop = new AbortController();
     const fade = () => {
       stop.abort();
-      layer.animate({ opacity: [1, 0] }, { duration: 200, delay: 90, fill: 'forwards' }).finished.finally(() => layer.remove());
+      layer.animate({ opacity: [1, 0] }, { duration: 200, delay: 90, fill: 'forwards' });
+      // A timer, because an animation never ends while the screen is not being drawn.
+      setTimeout(() => layer.remove(), 300);
     };
     for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, fade, { signal: stop.signal });
     window.addEventListener('scroll', () => { stop.abort(); layer.remove(); }, { signal: stop.signal, capture: true, passive: true });
