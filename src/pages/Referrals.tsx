@@ -4,6 +4,7 @@ import { Badge } from '../components/Badge';
 import { Mark } from '../components/Mark';
 import { SignIn } from '../components/SignIn';
 import { act, useAction, useFeed, useReferrals } from '../lib/api';
+import { signOut } from '../lib/backup';
 import { WAIT_DAYS, addAsk, changeAsk, isDue, removeAsk, saveDetails, useAsks, useDetails, type Ask } from '../lib/asks';
 import { BATCHES, fit, useBatch } from '../lib/batch';
 import { ago, closes, useNow } from '../lib/format';
@@ -270,7 +271,7 @@ function Account() {
   if (!me) return null;
   return (
     <div className="stack" style={{ gap: '0.625rem' }}>
-      <p className="muted">Signed in as {me.email}. <button type="button" className="textlink" disabled={busy} onClick={() => void run(async () => { await act('logout'); await reload(); })}>Sign out</button></p>
+      <p className="muted">Signed in as {me.email}. <button type="button" className="textlink" disabled={busy} onClick={() => void run(async () => { await signOut(); await reload(); })}>Sign out</button></p>
       {me.watches.map((w) => <p key={w.companySlug} className="muted">We email you when someone from {w.company} joins. <button type="button" className="textlink" disabled={busy} onClick={() => void run(async () => { await act('watch', { company: w.company, on: false }); await reload(); })}>Stop</button></p>)}
       {error && <p className="note bad" role="alert">{error}</p>}
     </div>

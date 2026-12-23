@@ -4,7 +4,7 @@ import { database, hasDatabase } from '../server/db.js';
 import { getFeed } from '../server/feed.js';
 import { withLogos } from '../server/logos.js';
 import { checkOpenings, closedIds } from '../server/openings.js';
-import { announce } from '../server/push.js';
+import { announce, remind } from '../server/push.js';
 
 const SAVE_EVERY = 10 * 60_000;
 let savedAt = 0;
@@ -43,7 +43,10 @@ function dress(raw) {
       waitUntil((async () => {
         await keepCopy(feed);
         // A preview shares the database, and must not use up or send the real alerts.
-        if (db && (process.env.VERCEL_ENV ?? 'production') === 'production') await quickly(announce(db, open), 15_000);
+        if (db && (process.env.VERCEL_ENV ?? 'production') === 'production') {
+          await quickly(announce(db, open), 15_000);
+          await quickly(remind(db), 15_000);
+        }
         // Then the slower checks, for the next visitors.
         if (db) await Promise.all([quickly(checkOpenings(db, raw.jobs), 20_000), quickly(refreshBoards(db), 22_000)]);
       })());

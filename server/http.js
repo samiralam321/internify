@@ -67,11 +67,11 @@ export function checkPost(/** @type {Request} */ req) {
   if (!(req.headers.get('content-type') ?? '').startsWith('application/json')) fail(415, 'Send JSON.');
 }
 
-/** @returns {Promise<any>} */
-export async function readBody(/** @type {Request} */ req) {
-  if (Number(req.headers.get('content-length') ?? 0) > 20_000) fail(413, 'That is too much text.');
+/** @param {Request} req @param {number} [max] @returns {Promise<any>} */
+export async function readBody(req, max = 20_000) {
+  if (Number(req.headers.get('content-length') ?? 0) > max) fail(413, 'That is too much text.');
   const raw = await req.text();
-  if (raw.length > 20_000) fail(413, 'That is too much text.');
+  if (raw.length > max) fail(413, 'That is too much text.');
   let body;
   try { body = JSON.parse(raw || '{}'); } catch { return fail(400, 'Send JSON.'); }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) fail(400, 'Send JSON.');

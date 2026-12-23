@@ -110,6 +110,8 @@ export interface Me {
   sent: SentRequest[];
   inbox: InboxRequest[];
   watches: { companySlug: string; company: string }[];
+  /** Whether this account holds a copy of a tracker. */
+  backup?: boolean;
 }
 
 export interface ReviewItem {

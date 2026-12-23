@@ -12,4 +12,4 @@ export function batchText(role: LiveRole) {
 }
 
 export const payText = (role: LiveRole) => role.pay ?? (role.kind === 'challenge' ? 'Prizes' : 'Pay not stated');
-export const asItem = (role: LiveRole) => ({ id: role.id, title: role.title, company: role.company ?? '', url: role.applyUrl, slug: role.companySlug, logo: role.logo });
+export const asItem = (role: LiveRole) => ({ id: role.id, title: role.title, company: role.company ?? '', url: role.applyUrl, slug: role.companySlug, logo: role.logo, deadline: role.deadline });

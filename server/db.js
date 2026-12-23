@@ -8,7 +8,7 @@ import pg from 'pg';
  */
 
 /** Raise this whenever SCHEMA changes. Changes must keep working with the version already live. */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const SCHEMA = `
 create table if not exists schema_version (version int primary key, applied_at timestamptz not null default now());
 create table if not exists users (
@@ -150,6 +150,25 @@ create table if not exists openings (
   closed int not null default 0,
   checked_at timestamptz not null default 'epoch'
 );
+-- Version 5: a tracker backed up by its owner, and reminders waiting for one device.
+create table if not exists trackers (
+  user_id uuid primary key references users(id) on delete cascade,
+  body jsonb not null,
+  updated_at timestamptz not null default now()
+);
+create table if not exists reminders (
+  sub_id text not null references push_subs(id) on delete cascade,
+  item_id text not null,
+  kind text not null,
+  title text not null,
+  company text not null,
+  due timestamptz not null,
+  send_at timestamptz not null,
+  until timestamptz not null,
+  sent_at timestamptz,
+  primary key (sub_id, item_id, kind)
+);
+create index if not exists reminders_waiting on reminders (send_at) where sent_at is null;
 insert into schema_version (version) values (${SCHEMA_VERSION}) on conflict do nothing;
 `;
 
@@ -214,6 +233,7 @@ export async function tidy(db) {
   await db.query("delete from requests where status <> 'referred' and updated_at < now() - interval '180 days'");
   await db.query("delete from seen_roles where first_seen < now() - interval '120 days'");
   await db.query("delete from openings where checked_at < now() - interval '30 days'");
+  await db.query('delete from reminders where until < now()');
   // An app that has not been opened for four months stops getting alerts.
   await db.query("delete from push_subs where updated_at < now() - interval '120 days'");
   // A finished referral stays in the count, without the student's details.

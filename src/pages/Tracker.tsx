@@ -1,12 +1,13 @@
-import { ArrowUpRight, ChevronRight, Handshake, Trash2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
+import { ArrowUpRight, ChevronRight, CircleSlash, Handshake, RotateCcw, Trash2 } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
+import { Backup, Reminders } from '../components/Keep';
 import { Mark } from '../components/Mark';
 import { Sheet } from '../components/Sheet';
 import { OPPORTUNITIES } from '../data/opportunities';
 import { useFeed } from '../lib/api';
 import { leftToApply } from '../lib/applied';
 import { tick, useMedia } from '../lib/device';
-import { ago, closes, daysApart, plural, shortDate, useNow } from '../lib/format';
+import { ago, clock, closes, daysApart, nearDay, plural, shortDate, useNow } from '../lib/format';
 import { batchText, KIND, payText } from '../lib/role';
 import { Link, closeLayer, setQuery, useRoute } from '../lib/router';
 import { say } from '../lib/snack';
@@ -28,24 +29,29 @@ const QUIET_DAYS = 14;
 const SOON = 3 * 86_400_000;
 
 /** A tracked role with what the live list knows about it now. */
-interface Entry { item: Tracked; job?: LiveRole; gone: boolean; left: number }
+interface Entry { item: Tracked; job?: LiveRole; gone: boolean; left: number; meet: number }
 
-function standing({ item, job, gone, left }: Entry, now: number) {
+function standing({ item, gone, left, meet }: Entry, now: number): { text: string; soon?: boolean; more?: string } {
+  if (item.ended) return { text: `${item.stage === 'interview' ? 'After an interview, ' : ''}${ago(item.ended, now)}` };
   if (item.stage === 'saved') {
-    if (job?.deadline) return left < 0 ? { text: `Closed ${shortDate(job.deadline)}` } : { text: closes(job.deadline, now), soon: left < SOON };
+    if (item.deadline) return left < 0 ? { text: `Closed ${shortDate(item.deadline)}` } : { text: closes(item.deadline, now), soon: left < SOON };
     return { text: gone ? 'No longer in the live list' : `Saved ${ago(item.at, now)}` };
   }
   if (item.stage === 'applied') return { text: `Applied ${ago(item.at, now)}`, more: daysApart(item.at, now) >= QUIET_DAYS ? 'Time to follow up' : undefined };
-  return { text: `${STAGE_LABEL[item.stage]} ${ago(item.at, now)}` };
+  if (item.stage === 'interview' && item.meet) return meet < now ? { text: `Interviewed ${ago(item.meet, now)}` } : { text: `Interview ${nearDay(item.meet, now)}, ${clock(item.meet)}` };
+  return { text: `${STAGE_LABEL[item.stage]} ${ago(item.at, now)}`, more: item.stage === 'interview' ? 'Add the date' : undefined };
 }
 
-function summary(entries: Entry[]) {
+function summary(entries: Entry[], now: number) {
   const of = (s: Stage) => entries.filter((e) => e.item.stage === s);
   const closing = of('saved').filter((e) => e.left >= 0 && e.left < SOON).length;
   if (closing) return `${plural(closing, 'saved role closes', 'saved roles close')} within 3 days.`;
+  const [next] = of('interview').filter((e) => e.meet > now).sort((a, b) => a.meet - b.meet);
+  if (next?.item.meet) return `Next interview ${nearDay(next.item.meet, now)}, ${clock(next.item.meet)}${next.item.company && `, at ${next.item.company}`}.`;
   if (of('interview').length) return `${plural(of('interview').length, 'interview')} in progress.`;
   if (of('applied').length) return `${plural(of('applied').length, 'application is', 'applications are')} waiting for a reply.`;
   if (of('offer').length) return `${plural(of('offer').length, 'offer')} in hand. Well done.`;
+  if (!entries.length) return 'Nothing is open right now. The next one is a tap away.';
   return `${plural(entries.length, 'role')} saved. Apply while they are open.`;
 }
 
@@ -87,7 +93,7 @@ function useSlide(box: RefObject<HTMLElement | null>, droppedRef: RefObject<stri
 function Item({ entry, now, board, onDrag }: { entry: Entry; now: number; board: boolean; onDrag: (id: string | null) => void }) {
   const { item } = entry;
   const open = () => setQuery({ item: item.id }, { layer: true });
-  const next = NEXT[item.stage];
+  const next = item.ended ? undefined : NEXT[item.stage];
   const { text, soon, more } = standing(entry, now);
   const over = entry.gone || entry.left < 0;
   return (
@@ -102,22 +108,35 @@ function Item({ entry, now, board, onDrag }: { entry: Entry; now: number; board:
         <p className={soon ? 'soon' : 'when'}>{text}{more && <b>{more}</b>}</p>
       </div>
       <ChevronRight className="go" size={20} aria-hidden="true" />
-      {item.stage === 'saved' && !over && <div className="next"><a className="btn small" href={item.url} target="_blank" rel="noopener noreferrer" onClick={() => leftToApply(item)}>Apply<ArrowUpRight size={16} aria-hidden="true" /><span className="sr"> for {item.title}</span></a></div>}
+      {item.stage === 'saved' && !item.ended && !over && <div className="next"><a className="btn small" href={item.url} target="_blank" rel="noopener noreferrer" onClick={() => leftToApply(item)}>Apply<ArrowUpRight size={16} aria-hidden="true" /><span className="sr"> for {item.title}</span></a></div>}
       {next && <div className="next"><button type="button" className="btn small" onClick={() => move(item, next.to)}>{next.label}<span className="sr"> for {item.title}</span></button></div>}
     </li>
   );
 }
 
+/** The value a date and time field wants, in the person's own time. */
+function forInput(iso?: string | null) {
+  const t = iso ? Date.parse(iso) : NaN;
+  return t > 0 ? new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '';
+}
+
 function Details({ entry, now, onStage }: { entry: Entry; now: number; onStage: (s: Stage) => void }) {
   const { item, job } = entry;
   const first = useRef(item);
+  const field = useId();
   const at = STAGES.indexOf(item.stage);
   const { text, soon, more } = standing(entry, now);
   const choose = (s: Stage) => {
     tick();
     // Going back to where it was keeps the day it got there.
-    if (s === first.current.stage) put(first.current); else track(item, s);
+    if (s === first.current.stage) put({ ...item, stage: s, at: first.current.at, ended: null }); else track(item, s);
     onStage(s);
+  };
+  const no = () => {
+    tick();
+    put({ ...item, ended: new Date().toISOString() });
+    closeLayer('item');
+    say('Moved to Not selected', { label: 'Undo', run: () => put(item) });
   };
   const remove = () => {
     tick();
@@ -144,19 +163,28 @@ function Details({ entry, now, onStage }: { entry: Entry; now: number; onStage: 
             </label>
           ))}
         </fieldset>
-        {!(job?.deadline && item.stage === 'saved') && <p className="when">{text}{more && <b>{more}</b>}</p>}
-        {job && <dl>
-          <div><dt>Pay</dt><dd>{payText(job)}</dd></div>
-          <div><dt>Batch</dt><dd>{batchText(job)}</dd></div>
-          {job.deadline && <div className="full"><dt>Last date</dt><dd className={soon ? 'soon' : undefined}>{shortDate(job.deadline)}{item.stage === 'saved' && entry.left >= 0 && !text.endsWith(shortDate(job.deadline)) && `. ${text}`}</dd></div>}
+        {item.ended && <p className="note">Not selected this time.</p>}
+        {!item.ended && item.stage === 'interview' && (
+          <div className="field">
+            <label htmlFor={field}>When is the interview?</label>
+            <input id={field} className="input" type="datetime-local" value={forInput(item.meet)} onChange={(e) => { const t = Date.parse(e.target.value); if (!e.target.value || t > 0) put({ ...item, meet: e.target.value ? new Date(t).toISOString() : null }); }} />
+          </div>
+        )}
+        {!item.ended && item.stage !== 'interview' && !(item.deadline && item.stage === 'saved') && <p className="when">{text}{more && <b>{more}</b>}</p>}
+        {(job || item.deadline) && <dl>
+          {job && <div><dt>Pay</dt><dd>{payText(job)}</dd></div>}
+          {job && <div><dt>Batch</dt><dd>{batchText(job)}</dd></div>}
+          {item.deadline && <div className="full"><dt>Last date</dt><dd className={soon ? 'soon' : undefined}>{shortDate(item.deadline)}{item.stage === 'saved' && !item.ended && entry.left >= 0 && !text.endsWith(shortDate(item.deadline)) && `. ${text}`}</dd></div>}
         </dl>}
         <div className="actions">
-          {job?.company && job.kind !== 'challenge' && <Link className="btn small" to={`/referrals?role=${job.id}`}><Handshake size={16} aria-hidden="true" />Get referred</Link>}
+          {!item.ended && job?.company && job.kind !== 'challenge' && <Link className="btn small" to={`/referrals?role=${job.id}`}><Handshake size={16} aria-hidden="true" />Get referred</Link>}
+          {item.ended && <button type="button" className="btn small" onClick={() => { tick(); put({ ...item, ended: null }); }}><RotateCcw size={16} aria-hidden="true" />Still in the running</button>}
+          {!item.ended && (item.stage === 'applied' || item.stage === 'interview') && <button type="button" className="btn small" onClick={no}><CircleSlash size={16} aria-hidden="true" />Not selected</button>}
           <button type="button" className="btn small danger" onClick={remove}><Trash2 size={16} aria-hidden="true" />Remove</button>
         </div>
       </div>
       <div className="foot-actions">
-        <a className="btn solid" href={item.url} target="_blank" rel="noopener noreferrer" onClick={() => leftToApply(item)}>{item.stage === 'saved' ? 'Apply' : 'Open the posting'}<ArrowUpRight size={18} aria-hidden="true" /></a>
+        <a className="btn solid" href={item.url} target="_blank" rel="noopener noreferrer" onClick={() => leftToApply(item)}>{item.stage === 'saved' && !item.ended ? 'Apply' : 'Open the posting'}<ArrowUpRight size={18} aria-hidden="true" /></a>
       </div>
     </div>
   );
@@ -168,6 +196,7 @@ function Empty() {
       <h2>Start by saving a role</h2>
       <ol>{STAGES.map((s) => <li key={s}><b>{STAGE_LABEL[s]}</b><p>{HINT[s]}</p></li>)}</ol>
       <div className="actions"><Link className="btn solid" to="/">Find live roles</Link><Link className="btn" to="/programs">Yearly programs</Link></div>
+      <Backup empty />
     </div>
   );
 }
@@ -189,25 +218,28 @@ export default function Tracker() {
   useEffect(() => importOldSaves(OPPORTUNITIES), []);
   useSlide(box, droppedRef);
 
-  const entries = useMemo(() => {
+  const all = useMemo(() => {
     const jobs = new Map(feed?.jobs.map((j) => [j.id, j]));
     const programs = new Set(OPPORTUNITIES.map((p) => p.id));
     const whole = Boolean(feed?.sources.every((s) => s.ok));
     return Object.values(items).map((item): Entry => {
       const job = jobs.get(item.id);
-      return { item, job, gone: whole && !job && !programs.has(item.id), left: job?.deadline ? Date.parse(job.deadline) - now : Infinity };
+      return { item, job, gone: whole && !job && !programs.has(item.id), left: item.deadline ? Date.parse(item.deadline) - now : Infinity, meet: item.meet ? Date.parse(item.meet) : Infinity };
     });
   }, [items, feed, now]);
+  const entries = all.filter((e) => !e.item.ended);
+  const ended = all.filter((e) => e.item.ended).sort((a, b) => String(b.item.ended).localeCompare(String(a.item.ended)));
 
   const listOf = (stage: Stage) => {
     // Saved roles: what closes first comes first, and what is over goes last.
+    if (stage === 'interview') { const key = (e: Entry) => (e.meet < now ? 1e15 - e.meet : e.meet); return entries.filter((e) => e.item.stage === stage).sort((a, b) => (key(a) === key(b) ? 0 : key(a) - key(b)) || b.item.at.localeCompare(a.item.at)); }
     const rank = (e: Entry) => (stage !== 'saved' ? 0 : e.gone || e.left < 0 ? 2 : e.left < Infinity ? 0 : 1);
     return entries.filter((e) => e.item.stage === stage)
       .sort((a, b) => rank(a) - rank(b) || (stage === 'saved' && rank(a) === 0 ? a.left - b.left : 0) || b.item.at.localeCompare(a.item.at));
   };
   const stage = picked ?? STAGES.find((s) => entries.some((e) => e.item.stage === s)) ?? 'saved';
   const look = (s: Stage) => { lastStage = s; setPicked(s); };
-  const opened = entries.find((e) => e.item.id === query.get('item'));
+  const opened = all.find((e) => e.item.id === query.get('item'));
 
   const drop = (e: DragEvent, to: Stage) => {
     e.preventDefault();
@@ -225,8 +257,8 @@ export default function Tracker() {
       <section className="band">
         <div className="wrap pagehead trackhead">
           <h1>Your applications</h1>
-          <p>{entries.length ? summary(entries) : 'From the first save to the offer, in one place.'}</p>
-          {entries.length > 0 && !board && (
+          <p>{all.length ? summary(entries, now) : 'From the first save to the offer, in one place.'}</p>
+          {all.length > 0 && !board && (
             <fieldset className="picker stages">
               <legend className="sr">Show one stage</legend>
               {STAGES.map((s) => {
@@ -237,7 +269,7 @@ export default function Tracker() {
           )}
         </div>
       </section>
-      {!entries.length ? <Empty /> : (
+      {!all.length ? <Empty /> : (
         <div className="wrap page trackpage" ref={box}>
           {board ? (
             <div className="lanes">{STAGES.map((s) => {
@@ -257,7 +289,13 @@ export default function Tracker() {
               {listOf(stage).length ? <ul className="tracklist">{listOf(stage).map(row)}</ul> : <div className="empty"><h2>Nothing in {STAGE_LABEL[stage]} yet</h2><p>{HINT[stage]}</p>{stage === 'saved' && <Link className="btn solid" to="/">Find live roles</Link>}</div>}
             </section>
           )}
-          <p className="kept">Kept on this device only. Clearing your browser data removes it.</p>
+          {ended.length > 0 && (
+            <details className="ended">
+              <summary>Not selected<span>{ended.length}</span></summary>
+              <ul className="tracklist">{ended.map((e) => <Item key={e.item.id} entry={e} now={now} board={false} onDrag={setDragging} />)}</ul>
+            </details>
+          )}
+          <div className="keeps"><Reminders /><Backup /></div>
         </div>
       )}
       {opened && <Sheet labelledBy="tracked-title" onClose={() => closeLayer('item')}><Details key={opened.item.id} entry={opened} now={now} onStage={look} /></Sheet>}

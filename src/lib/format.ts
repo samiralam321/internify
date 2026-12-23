@@ -30,6 +30,15 @@ export function closes(iso: string, now: number): string {
   return `Closes ${shortDate(iso)}`;
 }
 
+/** "today", "tomorrow", "on Fri, 2 Jan", in the person's own time. */
+export function nearDay(iso: string, now: number) {
+  const days = Math.round((new Date(iso).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / DAY);
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  return `on ${new Date(iso).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`;
+}
+export const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+
 export const short = (year: number) => `’${String(year).slice(-2)}`;
 
 /** Ticks so relative times stay true while the page is open. */

@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
 import { ApplyPrompt } from './components/ApplyPrompt';
 import { Footer } from './components/Footer';
+import { TrackerKeeper } from './components/Keep';
 import { Header } from './components/Header';
 import { Snackbar } from './components/Snackbar';
 import { CACHE, DataProvider } from './lib/api';
@@ -68,6 +69,7 @@ export function App() {
         <Guard key={path}><Suspense fallback={<div className="band opening" role="status"><span className="sr">Loading</span></div>}>{page ? <page.Page /> : <NotFound />}</Suspense></Guard>
       </main>
       <Footer />
+      <TrackerKeeper />
       <ApplyPrompt />
       <Snackbar />
     </DataProvider>

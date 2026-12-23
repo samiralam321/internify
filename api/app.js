@@ -3,6 +3,7 @@ import { database, hasDatabase } from '../server/db.js';
 import { checkPost, fail, guarded, ipOf, readBody, reply } from '../server/http.js';
 import { hasMailer } from '../server/mail.js';
 import * as referrals from '../server/referrals.js';
+import { dropTracker, hasBackup, syncTracker } from '../server/tracker.js';
 
 const configured = () => hasDatabase() && hasMailer() && hasSecret();
 
@@ -18,7 +19,7 @@ export function GET(/** @type {Request} */ req) {
     const db = await database();
     const user = await currentUser(db, req);
     if (op === 'review') return reply({ queue: await referrals.reviewQueue(db, user ?? fail(401, 'Sign in first.')) });
-    const [referrers, me] = await Promise.all([referrals.listReferrers(db), user ? referrals.getMe(db, user) : null]);
+    const [referrers, me] = await Promise.all([referrals.listReferrers(db), user ? Promise.all([referrals.getMe(db, user), hasBackup(db, user)]).then(([mine, backup]) => ({ ...mine, backup })) : null]);
     return reply({ enabled: true, referrers, me });
   });
 }
@@ -28,10 +29,10 @@ export function POST(/** @type {Request} */ req) {
     const url = new URL(req.url);
     checkPost(req);
     if (!configured()) fail(503, 'Referrals are not switched on yet.');
-    const body = await readBody(req);
+    const op = url.searchParams.get('op') ?? '';
+    const body = await readBody(req, op === 'tracker.sync' ? 400_000 : undefined);
 
     const db = await database();
-    const op = url.searchParams.get('op') ?? '';
     const ip = ipOf(req);
 
     if (op === 'login.start') {
@@ -50,6 +51,8 @@ export function POST(/** @type {Request} */ req) {
     }
 
     const user = (await currentUser(db, req)) ?? fail(401, 'Your sign-in has ended. Sign in again.');
+    // It has its own limit, and changes nothing that others see.
+    if (op === 'tracker.sync') return reply(await syncTracker(db, user, body));
     await referrals.allowChange(db, user);
     referrals.forgetList();
     switch (op) {
@@ -60,6 +63,7 @@ export function POST(/** @type {Request} */ req) {
       case 'report': await referrals.reportReferrer(db, user, body); break;
       case 'watch': await referrals.setWatch(db, user, body); break;
       case 'review.decide': await referrals.reviewReferrer(db, user, body); break;
+      case 'tracker.off': await dropTracker(db, user); break;
       case 'account.delete':
         await referrals.deleteAccount(db, user);
         referrals.forgetList();

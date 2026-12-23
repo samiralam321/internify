@@ -1,6 +1,5 @@
-import type { Tracked } from './tracker';
+import type { Item } from './tracker';
 
-type Item = Omit<Tracked, 'stage' | 'at'>;
 const listeners = new Set<(item: Item) => void>();
 
 export const leftToApply = (item: Item) => listeners.forEach((fn) => fn(item));

@@ -74,7 +74,8 @@ self.addEventListener('push', (event) => {
       body: String(news.body || 'Open the app to see them.'),
       icon: '/icons/icon-192.png',
       badge: '/icons/badge.png',
-      tag: 'roles',
+      // A reminder must not replace the news about roles, or the other way round.
+      tag: news.tag === 'tracker' ? 'tracker' : 'roles',
       renotify: true,
       data: { url: typeof news.url === 'string' && /^\/(?!\/)/.test(news.url) ? news.url : '/' },
     }),
