@@ -3,7 +3,9 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { Fit } from '../../shared/fit.js';
 import { message, post, useAction, useReferrals } from '../lib/api';
 import { MAX_RESUME, MIN_JOB, MIN_RESUME, forgetResume, getJob, keepJob, pastedJob, readPdf, saveAnswer, saveResume, useAnswers, useResume } from '../lib/resume';
+import { Link } from '../lib/router';
 import { say } from '../lib/snack';
+import { FitBars } from './FitBars';
 import { SignIn } from './SignIn';
 
 const VERDICT = { strong: 'Strong fit', possible: 'Possible fit', stretch: 'A stretch', unclear: 'Hard to tell' };
@@ -31,11 +33,13 @@ export function FitCheck({ id, title, batches = NONE }: { id: string; title: str
   }, [id, text, years, turn]);
 
   const again = () => { setFound(null); setStep('show'); setTurn((n) => n + 1); };
+  // The verdict and the diagram sit beside the question, so the answer is the first thing seen.
+  const fit = text && step === 'show' && found && 'fit' in found ? found.fit && (answer ?? found.fit) : null;
   let body;
-  if (step === 'resume') body = <ResumeForm start={text ?? ''} onDone={again} onCancel={() => setStep('show')} />;
+  if (step === 'resume') body = <ResumeForm kept={Boolean(text)} onDone={again} onCancel={() => setStep('show')} />;
   else if (!text) body = (
     <>
-      <p>Add your resume once. Every role then shows what matches and what is missing. It is free, and your resume stays on this device unless you ask for an AI check.</p>
+      <p>Add your resume once to see how well you match every role. It is free.</p>
       <button type="button" className="btn small" onClick={() => setStep('resume')}><FileText size={16} aria-hidden="true" />Add my resume</button>
     </>
   );
@@ -58,33 +62,57 @@ export function FitCheck({ id, title, batches = NONE }: { id: string; title: str
       </div>
     </>
   );
-  return <section className="fitcheck" aria-label="Am I a good fit?"><h3>Am I a good fit?</h3>{body}</section>;
+  return (
+    <section className="fitcheck" aria-label="Am I a good fit?">
+      <div className="fithead">
+        <div>
+          <h3>Am I a good fit?</h3>
+          {fit && <p className="verdict">{VERDICT[fit.verdict]}</p>}
+        </div>
+        {fit && <FitBars fit={fit} />}
+      </div>
+      {body}
+    </section>
+  );
 }
 
-function ResumeForm({ start, onDone, onCancel }: { start: string; onDone: () => void; onCancel: () => void }) {
-  const [text, setText] = useState(start);
+/** Choosing a PDF is enough: the result shows at once. Pasting is there for people without one. */
+function ResumeForm({ kept, onDone, onCancel }: { kept: boolean; onDone: () => void; onCancel: () => void }) {
+  const [text, setText] = useState('');
+  const [paste, setPaste] = useState(false);
   const { busy, error, run } = useAction();
   const field = useId();
   const size = text.trim().length;
+  const read = (file: File) => run(async () => {
+    const found = (await readPdf(file)).trim().slice(0, MAX_RESUME);
+    if (found.length < MIN_RESUME) { setPaste(true); throw new Error('That PDF has too little text in it, maybe because it is a picture. Paste the text instead.'); }
+    saveResume(found);
+    onDone();
+  });
   return (
     <form className="form" onSubmit={(e) => { e.preventDefault(); if (size >= MIN_RESUME) { saveResume(text.trim()); onDone(); } }}>
-      <div>
-        <label className="btn small pick">
-          <FileText size={16} aria-hidden="true" />{busy ? 'Reading…' : 'Choose your resume PDF'}
-          <input type="file" className="sr" accept="application/pdf,.pdf" disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(async () => setText(await readPdf(file))); }} />
-        </label>
-      </div>
       {error && <p className="note bad" role="alert">{error}</p>}
-      <div className="field">
-        <label htmlFor={field}>{size ? 'Your resume text' : 'Or paste your resume text'}</label>
-        <textarea id={field} className="input" value={text} maxLength={MAX_RESUME} onChange={(e) => setText(e.target.value)} />
-        <span className="hint">{size > 0 && size < MIN_RESUME ? 'Add a little more, such as your skills and projects.' : 'It stays on this device unless you ask for an AI check.'}</span>
-      </div>
       <div className="actions">
-        <button className="btn small solid" disabled={busy || size < MIN_RESUME}>Use this resume</button>
-        <button type="button" className="btn small" onClick={onCancel}>Cancel</button>
-        {start && <button type="button" className="btn small" onClick={() => { forgetResume(); onCancel(); say('Resume removed from this device'); }}>Remove resume</button>}
+        <label className={paste ? 'btn small pick' : 'btn small solid pick'}>
+          <FileText size={16} aria-hidden="true" />{busy ? 'Reading…' : 'Choose your resume PDF'}
+          <input type="file" className="sr" accept="application/pdf,.pdf" disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void read(file); }} />
+        </label>
+        {!paste && <button type="button" className="btn small" onClick={() => setPaste(true)}>Paste text instead</button>}
+        {!paste && <button type="button" className="btn small" onClick={onCancel}>Cancel</button>}
       </div>
+      {paste && (
+        <div className="field">
+          <label htmlFor={field}>Paste your resume</label>
+          <textarea id={field} className="input" value={text} maxLength={MAX_RESUME} onChange={(e) => setText(e.target.value)} />
+          {size > 0 && size < MIN_RESUME && <span className="hint">Add a little more, such as your skills and projects.</span>}
+        </div>
+      )}
+      <p className="hint">Stays on this device unless you use the AI check.</p>
+      {(paste || kept) && <div className="actions">
+        {paste && <button className="btn small solid" disabled={busy || size < MIN_RESUME}>Use this resume</button>}
+        {paste && <button type="button" className="btn small" onClick={onCancel}>Cancel</button>}
+        {kept && <button type="button" className="btn small" onClick={() => { forgetResume(); onCancel(); say('Resume removed from this device'); }}>Remove resume</button>}
+      </div>}
     </form>
   );
 }
@@ -108,7 +136,7 @@ function JobForm({ id, title, onDone, onCancel }: { id: string; title: string; o
   );
 }
 
-/** Offers the deeper check. Nothing is sent before the student presses the second button. */
+/** Offers the deeper check. Nothing is sent before the student presses it, and the link beside it says what happens with the resume. */
 function AskAi({ id, title, resume, onNeedJob }: { id: string; title: string; resume: string; onNeedJob: () => void }) {
   const { ai, me } = useReferrals();
   const { busy, error, run } = useAction();
@@ -121,8 +149,7 @@ function AskAi({ id, title, resume, onNeedJob }: { id: string; title: string; re
     saveAnswer(id, got.fit);
     say(got.left ? `${got.left} AI ${got.left === 1 ? 'check' : 'checks'} left today` : 'That was your last AI check for today');
   });
-  if (!open) return <button type="button" className="btn small solid" onClick={() => setOpen(true)}><Sparkles size={16} aria-hidden="true" />Get a deeper check with AI</button>;
-  if (!me) return (
+  if (open && !me) return (
     <div className="askai">
       <p>Sign in, so the free AI checks are shared fairly.</p>
       <SignIn prefix="fit-" hint="We send a 6-digit code. There is no password." />
@@ -130,13 +157,12 @@ function AskAi({ id, title, resume, onNeedJob }: { id: string; title: string; re
   );
   return (
     <div className="askai">
-      <p>This sends your resume text and this job to Groq, a free AI service. Your email, phone number and links are taken out first. We do not store your resume.</p>
       {error && <p className="note bad" role="alert">{error}</p>}
       <div className="actions">
-        <button type="button" className="btn small solid" disabled={busy} onClick={() => void ask()}>{busy ? 'Checking…' : 'Send and check'}</button>
-        {!busy && <button type="button" className="btn small" onClick={() => setOpen(false)}>Not now</button>}
+        <button type="button" className="btn small solid" disabled={busy} onClick={() => { if (me) void ask(); else setOpen(true); }}><Sparkles size={16} aria-hidden="true" />{busy ? 'Checking…' : 'Get a deeper check with AI'}</button>
+        <Link to="/privacy" className="quiet">How AI uses my resume</Link>
       </div>
-      <p role="status">{busy && 'This usually takes a few seconds.'}</p>
+      <p role="status" className="sr">{busy && 'Checking your fit. This usually takes a few seconds.'}</p>
     </div>
   );
 }
@@ -144,11 +170,10 @@ function AskAi({ id, title, resume, onNeedJob }: { id: string; title: string; re
 function Result({ fit, byAi, children }: { fit: Fit; byAi: boolean; children: ReactNode }) {
   return (
     <div className="fitresult">
-      <p className={`verdict ${fit.verdict}`}>{VERDICT[fit.verdict]}</p>
       <p>{fit.summary}</p>
       {fit.warnings.length > 0 && <p className="note"><b>Check if you can apply.</b> {fit.warnings.join(' ')}</p>}
       {children}
-      {fit.matches.length > 0 && <><h4>What matches</h4><ul>{fit.matches.map((m) => <li key={m.need}><Check size={18} aria-hidden="true" /><div><b>{m.need}</b><p>Your resume says “{m.quote}”</p></div></li>)}</ul></>}
+      {fit.matches.length > 0 && <><h4>What matches</h4><ul>{fit.matches.map((m) => <li key={m.need}><Check size={18} aria-hidden="true" /><div><b>{m.need}</b><p>“{m.quote}”</p></div></li>)}</ul></>}
       {fit.gaps.length > 0 && <><h4>What is missing</h4><ul>{fit.gaps.map((g) => <li key={g.need}><Minus size={18} aria-hidden="true" /><div><b>{g.need}{g.must && <span> Required</span>}</b><p>{g.step}</p></div></li>)}</ul></>}
       {fit.tips.length > 0 && <><h4>Improve your resume for this job</h4><ul className="plain">{fit.tips.map((t) => <li key={t}>{t}</li>)}</ul></>}
       <p className="hint">{byAi ? 'Checked by AI, which can be wrong.' : 'This compares skill names, so it can miss things.'} Read the job page before you decide.</p>
