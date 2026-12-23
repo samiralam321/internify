@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { anonymous, getFeed, resetFeedMemory } from '../server/feed.js';
+import { resolveLink } from '../server/links.js';
+import { curate, extractPosts, monthlyRupees, parseBatches, parseDeadline, parsePost } from '../server/posts.js';
+
+const at = '2026-12-20T10:00:00.000Z';
+const post = (text, extra = {}) => ({ channel: 'demo_channel', messageId: 7, postedAt: at, text, ...extra });
+const wrap = (id, html, time = at, cls = '') =>
+  `<div class="site_widget_message_wrap"><div class="site_widget_message ${cls}" data-post="demo_channel/${id}"><div class="site_widget_message_text js-message_text" dir="auto">${html}</div><time datetime="${time}"></time></div></div>`;
+
+test('reads the "X is hiring for Y" format', () => {
+  const [job] = parsePost(post('Nudge Is Hiring For Software Engineering Intern\nBatch: 2027, 2026\nStipend: ₹20k to ₹30k / Month\n\nLink: https://nudge.keka.com/careers/jobdetails/94987'));
+  assert.equal(job.company, 'Nudge');
+  assert.equal(job.title, 'Software Engineering Intern');
+  assert.equal(job.kind, 'internship');
+  assert.deepEqual(job.batches, [2026, 2027]);
+  assert.equal(job.payMonthly, 30000);
+  assert.equal(job.postUrl, 'https://posts.example/demo_channel/7');
+});
+
+test('reads the labelled "Company / Role" format', () => {
+  const [job] = parsePost(post('Company : Zebra Technologies\nRole : Software Engineering Intern\nEligible Batches : 2027, 2028 Graduates\nLocation : Bengaluru\nLast date to Apply : 6 January 2027\n\nJoin Our Communities : https://linktr.ee/x\nApply Link : https://zebra.wd501.myworkdayjobs.com/job/1'));
+  assert.equal(job.companySlug, 'zebra-technologies');
+  assert.equal(job.location, 'Bengaluru');
+  assert.equal(job.deadline, '2027-01-06T18:29:59.000Z');
+});
+
+test('splits one post with several roles', () => {
+  const jobs = parsePost(post('Micro1 Is Hiring For Multiple Role, Location: Remote\nBatch: 2025, 2026\nPay: $65 - $120/hour\n\n1. Frontend Engineer\nLink: https://a.example/1\n\n2. Backend Engineer\nLink: https://a.example/2'));
+  assert.deepEqual(jobs.map((j) => j.title), ['Frontend Engineer', 'Backend Engineer']);
+  assert.ok(jobs.every((j) => j.kind === 'contract' && j.remote && j.company === 'micro1'));
+  const labelled = parsePost(post('Paypal Is Hiring\nBatch: 2028\n\nAI Intern: https://a.example/1\n\nSecurity Intern: https://a.example/2'));
+  assert.deepEqual(labelled.map((j) => [j.company, j.title]), [['PayPal', 'AI Intern'], ['PayPal', 'Security Intern']]);
+});
+
+test('ignores greetings, promotion and links that are not applications', () => {
+  assert.deepEqual(parsePost(post('Happy Diwali Dostoo!')), []);
+  assert.deepEqual(parsePost(post('We are on WhatsApp too.\nJoin now: https://whatsapp.com/channel/abc')), []);
+  assert.deepEqual(parsePost(post('An initiative for placement cells\nhttps://lnkd.in/p/abc')), []);
+  assert.deepEqual(parsePost(post('X Is Hiring For Y\nLink: javascript:alert(1)')), []);
+});
+
+test('challenges close at the end of their event window', () => {
+  const [job] = parsePost(post("Challenge : What's your AI-Q?\nEligibility : All College Students\nEvent Timeline : October 29 - December 14\nApply Link : https://a.example/x", { postedAt: '2026-12-03T00:00:00.000Z' }));
+  assert.equal(job.kind, 'challenge');
+  assert.equal(job.openToAll, true);
+  assert.equal(job.deadline, '2026-12-14T18:29:59.000Z');
+  assert.equal(curate([job], { now: Date.parse(at), maxAgeDays: 45 }).length, 0);
+});
+
+test('deadline formats', () => {
+  const posted = new Date(at);
+  assert.equal(parseDeadline('30 December 2026', posted)?.slice(0, 10), '2026-12-30');
+  assert.equal(parseDeadline('29/01/2027', posted)?.slice(0, 10), '2027-01-29');
+  assert.equal(parseDeadline('22 of November 2026', posted)?.slice(0, 10), '2026-11-22');
+  assert.equal(parseDeadline('5 Jan', posted)?.slice(0, 10), '2027-01-05');
+  assert.equal(parseDeadline('soon', posted), null);
+});
+
+test('pay is comparable across formats', () => {
+  assert.equal(monthlyRupees('1.25L / Month'), 125000);
+  assert.equal(monthlyRupees('18-24 LPA'), 200000);
+  assert.equal(monthlyRupees('INR 80K - 1 Lakh per month PPO Opportunity'), 100000);
+  assert.equal(monthlyRupees('₹50,000 - ₹1,50,000 / Month'), 150000);
+  assert.equal(monthlyRupees('Competitive'), null);
+});
+
+test('batches', () => {
+  assert.deepEqual(parseBatches('2028, 2027 Graduates'), { years: [2027, 2028], all: false });
+  assert.deepEqual(parseBatches('All College Students'), { years: [], all: true });
+});
+
+test('html: decodes entities, keeps full hrefs, skips pinned notices', () => {
+  const posts = extractPosts(
+    wrap(1, 'R&amp;D Is Hiring For Intern<br/>Link: <a href="https://a.example/very/long?x=1&amp;y=2">https://a.example/very…</a>') +
+    wrap(2, 'Channel pinned «x»', at, 'service_message'));
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].text, /^R&D Is Hiring/);
+  assert.match(posts[0].text, /https:\/\/a\.example\/very\/long\?x=1&y=2$/);
+});
+
+test('a repost of the same opening appears once, with gaps filled', () => {
+  const a = parsePost(post('Amazon Is Hiring For SDE Intern\nBatch: 2028\nLink: https://amazon.jobs/1?utm_source=a'))[0];
+  const b = parsePost(post('Amazon Is Hiring For SDE Intern\nStipend: 1L / Month\nLink: https://amazon.jobs/1', { messageId: 3, postedAt: '2026-12-14T00:00:00.000Z' }))[0];
+  const out = curate([b, a], { now: Date.parse(at), maxAgeDays: 45 });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, a.id);
+  assert.equal(out[0].pay, '1L / Month');
+  assert.equal(out[0].firstPostedAt, b.postedAt);
+});
+
+test('short links: follows only known shorteners and survives failure', async () => {
+  const hop = async () => new Response(null, { status: 301, headers: { location: 'https://jobs.example/9' } });
+  assert.equal(await resolveLink('https://tinyurl.com/t1', hop), 'https://jobs.example/9');
+  assert.equal(await resolveLink('https://tinyurl.com/t2', async () => { throw new Error('down'); }), 'https://tinyurl.com/t2');
+  assert.equal(await resolveLink('https://other.example/z', async () => { throw new Error('must not be called'); }), 'https://other.example/z');
+  const evil = async () => new Response(null, { status: 301, headers: { location: 'javascript:alert(1)' } });
+  assert.equal(await resolveLink('https://tinyurl.com/t3', evil), 'https://tinyurl.com/t3');
+});
+
+test('feed: one channel down still serves the other; all down serves the last good copy', async () => {
+  resetFeedMemory();
+  const page = wrap(9, 'Nudge Is Hiring For Intern<br/>Link: <a href="https://nudge.keka.com/1">https://nudge.keka.com/1</a>');
+  const half = async (url) => (String(url).includes('source_two') ? new Response(String(url).includes('before') ? '' : page) : new Response('', { status: 500 }));
+  const now = Date.parse(at);
+  const feed = await getFeed({ now, fetcher: half });
+  assert.equal(feed.jobs.length, 1);
+  assert.deepEqual(feed.sources.map((s) => s.ok), [false, true]);
+  assert.doesNotMatch(JSON.stringify(feed), /source_two|source_one|t\.me|demo_channel/i);
+  const down = async () => { throw new Error('offline'); };
+  const stale = await getFeed({ now: now + 600_000, fetcher: down });
+  assert.equal(stale.fetchedAt, feed.fetchedAt);
+  resetFeedMemory();
+  await assert.rejects(getFeed({ now, fetcher: down }));
+});
+
+test('visitors never see which channel a role came from', () => {
+  const [job] = parsePost(post('Company: Acme\nRole: SDE Intern\nApply: https://acme.com/jobs/1?id=5&utm_source=x&utm_campaign=Demo_Channel'));
+  const out = anonymous(job, ['demo_channel']);
+  assert.equal(out.applyUrl, 'https://acme.com/jobs/1?id=5');
+  assert.match(out.id, /^[0-9a-f]{12}$/);
+  assert.ok(!('channel' in out) && !('postUrl' in out));
+  // A link that itself names the channel cannot be cleaned, so the role is left out.
+  assert.equal(anonymous({ ...job, applyUrl: 'https://www.linkedin.com/posts/someone_demo-channel-share-1' }, ['demo_channel']), null);
+});

@@ -1,0 +1,156 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Feed, Me, Referrer } from '../types/live';
+
+async function readJson<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => null);
+  if (!res.ok || body === null) throw new Error(body?.error ?? 'We could not reach Internify. Check your connection and try again.');
+  return body as T;
+}
+
+const offline = (err: unknown): never => {
+  throw err instanceof TypeError ? new Error('We could not reach Internify. Check your connection and try again.') : err;
+};
+
+export const getJson = <T,>(url: string) => fetch(url).then((r) => readJson<T>(r), offline);
+
+export const act = <T = { ok: true }>(op: string, body: object = {}) =>
+  fetch(`/api/app?op=${op}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    .then((r) => readJson<T>(r), offline);
+
+export const message = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Try again.');
+
+/* ------------------------------------------------------------------ live feed */
+
+const CACHE = 'internify:feed';
+const POLL = 120_000;
+
+function cachedFeed(): Feed | null {
+  try {
+    const feed = JSON.parse(localStorage.getItem(CACHE) ?? 'null') as Feed | null;
+    return feed && Array.isArray(feed.jobs) && Array.isArray(feed.sources) && Date.now() - Date.parse(feed.fetchedAt) < 86_400_000 ? feed : null;
+  } catch { return null; }
+}
+
+export interface FeedState {
+  feed: Feed | null;
+  error: string | null;
+  /** Roles that arrived after the page was opened and are waiting to be shown. */
+  waiting: number;
+  showWaiting: () => void;
+  refresh: () => Promise<void>;
+  refreshing: boolean;
+}
+
+function useFeedSource(): FeedState {
+  const [feed, setFeed] = useState<Feed | null>(cachedFeed);
+  const [next, setNext] = useState<Feed | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const shown = useRef<Feed | null>(null);
+  const checkedAt = useRef(0);
+  const busy = useRef(false);
+
+  const load = useCallback(async (hold: boolean) => {
+    if (busy.current) return;
+    busy.current = true;
+    setRefreshing(true);
+    try {
+      const fresh = await getJson<Feed>('/api/jobs');
+      checkedAt.current = Date.now();
+      setError(null);
+      try { localStorage.setItem(CACHE, JSON.stringify(fresh)); } catch { /* storage full or blocked */ }
+      const known = new Set(shown.current?.jobs.map((j) => j.id));
+      // Never move the list under someone who is reading it.
+      if (hold && shown.current && fresh.jobs.some((j) => !known.has(j.id))) setNext(fresh);
+      else { shown.current = fresh; setFeed(fresh); setNext(null); }
+      // The CDN may hand out an older copy while it fetches a new one.
+      if (Date.now() - Date.parse(fresh.fetchedAt) > 300_000) checkedAt.current = Date.now() - POLL + 8_000;
+    } catch (err) {
+      setError(message(err));
+      checkedAt.current = Date.now() - POLL + 30_000;
+    } finally {
+      busy.current = false;
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load(false);
+    const tick = () => { if (!document.hidden && Date.now() - checkedAt.current >= POLL) void load(true); };
+    const timer = setInterval(tick, 4_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+  }, [load]);
+
+  const showWaiting = useCallback(() => {
+    if (next) { shown.current = next; setFeed(next); setNext(null); }
+  }, [next]);
+
+  const waiting = useMemo(() => {
+    const known = new Set(feed?.jobs.map((j) => j.id));
+    return next ? next.jobs.filter((j) => !known.has(j.id)).length : 0;
+  }, [next, feed]);
+
+  return { feed, error, waiting, showWaiting, refresh: () => load(false), refreshing };
+}
+
+/* ------------------------------------------------------------------ referrals */
+
+export interface ReferralState {
+  /** null until the first answer arrives. */
+  enabled: boolean | null;
+  referrers: Referrer[];
+  me: Me | null;
+  error: string | null;
+  reload: () => Promise<Me | null>;
+}
+
+function useReferralSource(): ReferralState {
+  const [state, setState] = useState<{ enabled: boolean | null; referrers: Referrer[]; me: Me | null }>({ enabled: null, referrers: [], me: null });
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(async () => {
+    try {
+      const next = await getJson<{ enabled: boolean; referrers: Referrer[]; me: Me | null }>('/api/app');
+      setState(next);
+      setError(null);
+      return next.me;
+    } catch (err) {
+      setError(message(err));
+      return null;
+    }
+  }, []);
+  useEffect(() => { void reload(); }, [reload]);
+  return { ...state, error, reload };
+}
+
+const FeedContext = createContext<FeedState | null>(null);
+const ReferralContext = createContext<ReferralState | null>(null);
+
+export function DataProvider({ children }: { children: ReactNode }) {
+  const feed = useFeedSource();
+  const referrals = useReferralSource();
+  return <FeedContext.Provider value={feed}><ReferralContext.Provider value={referrals}>{children}</ReferralContext.Provider></FeedContext.Provider>;
+}
+
+export function useFeed() {
+  const v = useContext(FeedContext);
+  if (!v) throw new Error('DataProvider is missing');
+  return v;
+}
+export function useReferrals() {
+  const v = useContext(ReferralContext);
+  if (!v) throw new Error('DataProvider is missing');
+  return v;
+}
+
+/** Runs one action at a time and keeps its error next to the button that caused it. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = useCallback(async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try { await fn(); return true; } catch (err) { setError(message(err)); return false; } finally { setBusy(false); }
+  }, []);
+  return { busy, error, run, setError };
+}

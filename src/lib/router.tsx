@@ -1,0 +1,41 @@
+import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
+
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((fn) => fn());
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  window.addEventListener('popstate', fn);
+  return () => { listeners.delete(fn); window.removeEventListener('popstate', fn); };
+};
+
+export function navigate(to: string, { replace = false, keepScroll = false } = {}) {
+  const samePath = new URL(to, window.location.href).pathname === window.location.pathname;
+  window.history[replace ? 'replaceState' : 'pushState'](null, '', to);
+  emit();
+  if (!keepScroll && !samePath) window.scrollTo(0, 0);
+}
+
+/** Current path and query; re-renders on navigation. */
+export function useRoute() {
+  const href = useSyncExternalStore(subscribe, () => window.location.pathname + window.location.search);
+  const [path, search = ''] = href.split('?');
+  return { path: path.replace(/(.)\/+$/, '$1'), query: new URLSearchParams(search) };
+}
+
+/** Change some query values in place, dropping empty ones. */
+export function setQuery(changes: Record<string, string | null>) {
+  const q = new URLSearchParams(window.location.search);
+  for (const [k, v] of Object.entries(changes)) if (v) q.set(k, v); else q.delete(k);
+  const s = q.toString();
+  navigate(window.location.pathname + (s ? `?${s}` : ''), { replace: true, keepScroll: true });
+}
+
+export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+  const go = (e: MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(e);
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(to);
+  };
+  return <a href={to} onClick={go} {...rest} />;
+}
