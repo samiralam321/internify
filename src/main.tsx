@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import './index.css'
 import App from './App.tsx'
+import { startRipples } from './lib/motion'
 import { matchStatusBar } from './lib/device'
 
 // Links shared from the previous version used #opportunity= and #company=.
@@ -21,6 +22,7 @@ window.addEventListener('vite:preloadError', (event) => {
 })
 
 matchStatusBar()
+startRipples()
 ;(navigator as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {})
 
 // Offline use and alerts. An app can stay open for days, so it asks for updates itself.

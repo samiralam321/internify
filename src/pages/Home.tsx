@@ -2,6 +2,7 @@ import { RefreshCw, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertButton } from '../components/AlertButton';
 import { LinkedInRow } from '../components/LinkedInRow';
+import { PullToRefresh } from '../components/PullToRefresh';
 import { Numerals } from '../components/Numerals';
 import { RoleDetail } from '../components/RoleDetail';
 import { RoleRow } from '../components/RoleRow';
@@ -68,12 +69,14 @@ function InstallRow() {
 
 export function Home() {
   const { feed, error, waiting, showWaiting, refresh, refreshing } = useFeed();
-  const { enabled, referrers } = useReferrals();
+  const { referrers } = useReferrals();
   const { query } = useRoute();
   const batch = useBatch();
   const now = useNow();
   const linked = query.get('role');
   const wide = useMedia('(min-width: 64rem)');
+  const phone = useMedia('(max-width: 46rem)');
+  const sheet = useRef<HTMLElement>(null);
   const arrivedWith = useRef(linked);
   const search = useRef<HTMLInputElement>(null);
 
@@ -136,6 +139,21 @@ export function Home() {
     return () => document.removeEventListener('keydown', key);
   }, [wide]);
 
+  // On a phone the search row slips away while reading down and returns on the way up.
+  useEffect(() => {
+    if (!phone) return;
+    const root = document.documentElement;
+    let last = window.scrollY;
+    const follow = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 8) return;
+      root.dataset.scroll = y > last && (sheet.current?.getBoundingClientRect().top ?? 0) < -60 ? 'down' : 'up';
+      last = y;
+    };
+    window.addEventListener('scroll', follow, { passive: true });
+    return () => { window.removeEventListener('scroll', follow); delete root.dataset.scroll; };
+  }, [phone]);
+
   const groups = useMemo(() => {
     const out: { label: string; roles: LiveRole[] }[] = [];
     for (const r of roles) {
@@ -148,7 +166,7 @@ export function Home() {
   const down = feed?.sources.filter((s) => !s.ok) ?? [];
   const filtered = Boolean(q || kind || remote || paid);
   const who = batch === 'all' ? 'across every batch' : `for the batch of ${batch}`;
-  const refer = (r: LiveRole) => (enabled ? helpers.get(r.companySlug ?? '') ?? 0 : null);
+  const refer = (r: LiveRole) => helpers.get(r.companySlug ?? '') ?? 0;
   const row = (r: LiveRole) => (
     <RoleRow key={r.id} role={r} now={now} open={shown?.id === r.id} onOpen={() => openRole(r.id)}
       isNew={Boolean(lastVisit && r.firstPostedAt > lastVisit)} canRefer={Boolean(refer(r))} />
@@ -168,17 +186,18 @@ export function Home() {
         </div>
       </section>
 
-      <section className="sheet" aria-label="Live roles">
+      {phone && <PullToRefresh onRefresh={async () => { await refresh(); }} busy={refreshing} />}
+      <section className="sheet" aria-label="Live roles" ref={sheet}>
         <div className="wrap livebar">
           <p role="status">
             <span className={`dot${error || down.length ? ' off' : ''}`} aria-hidden="true" />
             {!feed && !error && 'Loading the latest roles…'}
-            {feed && `Checked ${ago(feed.fetchedAt, now)}. Latest post was ${ago(feed.jobs[0]?.postedAt ?? feed.fetchedAt, now)}.`}
+            {feed && <>Checked {ago(feed.fetchedAt, now)}<span className="more">. Latest post was {ago(feed.jobs[0]?.postedAt ?? feed.fetchedAt, now)}</span>.</>}
             {feed && down.length > 0 && ' Some sources could not be read just now, so a few roles may be missing.'}
             {feed && error && ' The last refresh failed, so this list may be behind.'}
           </p>
           <div className="actions">
-            <AlertButton />
+            {!phone && <AlertButton />}
             <button type="button" className="btn icon" onClick={() => void refresh()} disabled={refreshing} aria-label="Check for new roles now" title="Check for new roles now"><RefreshCw size={16} className={refreshing ? 'spin' : undefined} aria-hidden="true" /></button>
             <label className="sr" htmlFor="sort">Sort roles</label>
             <select id="sort" className="input" value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'new' ? null : e.target.value, role: null })}>
@@ -216,8 +235,8 @@ export function Home() {
           )}
           {linked && feed && !linkedReady && <p className="note" style={{ marginTop: '1.25rem' }}>The role you followed has closed or is too old to list. Here is what is open now.</p>}
           {pinned && <><h2 className="day">Shared with you</h2><ul>{row(pinned)}</ul></>}
-          {feed && <LinkedInRow words={q} />}
-          {groups.map((g) => <div key={g.label}><h2 className="day">{g.label}</h2><ul>{g.roles.map(row)}</ul></div>)}
+          {groups.map((g, i) => <div key={g.label}><h2 className="day">{g.label}</h2><ul>{g.roles.map(row)}</ul>{i === 0 && <LinkedInRow words={q} />}</div>)}
+          {feed && !groups.length && <LinkedInRow words={q} />}
           {feed && !roles.length && !pinned && (
             <div className="empty">
               <h2>{filtered ? 'Nothing matches those filters' : `Nothing open ${who} right now`}</h2>
@@ -236,9 +255,9 @@ export function Home() {
       <section className="band referband">
         <div className="wrap">
           <div>
-            <h2>Referrals from people we checked</h2>
-            <p>To offer a referral here, an employee must open a code we send to their company mailbox, and again every 90 days. You see their name, role and company domain. They see your resume. Nobody pays.</p>
-            <div className="actions"><Link className="onband" to="/referrals">Find a referrer</Link><Link className="onband" to="/refer">I can refer students</Link></div>
+            <h2>A referral gets your resume read</h2>
+            <p>Pick a role. We open the right search for people in that team and write the note for you. You send it from your own email or LinkedIn. No sign-up, no fee.</p>
+            <div className="actions"><Link className="onband" to="/referrals">Get a referral</Link></div>
           </div>
           <div>
             <h2 style={{ fontSize: '1.375rem' }}>Not sure where to start?</h2>

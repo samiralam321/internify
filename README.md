@@ -1,6 +1,6 @@
 # Internify°
 
-Live internships, fresher jobs and challenges for your graduation batch, plus free referrals from employees who proved where they work.
+Live internships, fresher jobs and challenges for your graduation batch, plus an easy way to ask someone in the team for a referral.
 
 ## What it does
 
@@ -10,11 +10,23 @@ Live internships, fresher jobs and challenges for your graduation batch, plus fr
 - **Straight from employers.** Reads the public job lists of about 100 companies and keeps the internships and fresher roles in India.
 - **Closed jobs leave by themselves.** See below.
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
-- **Verified referrals.** See the rules below.
+- **Referrals in three steps.** See below.
 - **Tracker.** Saved, applied, interview, offer. Kept in the visitor's browser.
 - **Yearly programs.** 47 curated programs with official links.
 
-## How a referrer is verified
+## How asking for a referral works
+
+One page, `src/pages/Referrals.tsx`, no account needed:
+
+1. Pick a role from the list, or add any opening.
+2. Find someone in that team. The page opens LinkedIn's own search for recent referral posts, people in the team, or seniors from the same college. We do not collect or store employees' details.
+3. Send the note. `src/lib/message.ts` writes it, and it goes from the student's own mail or LinkedIn.
+
+The page then keeps track of who was asked and says when a week has passed. Details and asks stay on the device (`src/lib/asks.ts`).
+
+Employees can also list themselves at `/refer`. When one works at the chosen company, they appear first in step 2 and the note goes to them through the site, under the rules below.
+
+## How a listed employee is verified
 
 1. They open a 6-digit code sent to their company mailbox. Personal and college addresses are refused.
 2. The email domain decides the company, from the list in `server/companies.js`. They cannot type a different one.
@@ -37,6 +49,11 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 - `server/boards.js` reads employers' own lists through the public APIs of Greenhouse, Lever, Ashby and SmartRecruiters, each about every 15 minutes. To add a company, add a line there. A role the company removes leaves the site at the next read.
 - `server/openings.js` opens each job's own page about every 3 hours. Two "gone" answers in a row hide the role. A site that refuses to answer changes nothing, and some sites show closed jobs as open, so a few can stay until they are 45 days old.
 - LinkedIn is linked, not copied. Its rules forbid automated reading (see its `robots.txt`), so `LinkedInRow.tsx` opens its own Easy Apply search.
+
+## The phone app
+
+- Android paints its bottom button bar with `theme_color` from `public/manifest.webmanifest`. It is one fixed colour, so it matches the white tab bar. The top bar follows the batch through the `theme-color` tag. An installed app picks up a new manifest only when Chrome updates it, or when it is installed again.
+- `src/lib/motion.ts` has the page fade and the touch ripple, `openTab` in `src/lib/router.tsx` makes each tab remember its place, and `PullToRefresh.tsx` and `Snackbar.tsx` do what their names say.
 
 ## Updates and alerts
 

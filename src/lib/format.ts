@@ -24,7 +24,7 @@ export const shortDate = (iso: string) =>
 
 /** "Closes today", "Closes in 3 days", "Closes 29 Jan" */
 export function closes(iso: string, now: number): string {
-  const days = Math.ceil((Date.parse(iso) - now) / DAY);
+  const days = Math.ceil((Date.parse(iso) - now - MIN) / DAY);
   if (days <= 1) return 'Closes today';
   if (days <= 10) return `Closes in ${days} days`;
   return `Closes ${shortDate(iso)}`;

@@ -14,8 +14,8 @@ interface Props {
   role: LiveRole;
   batch: Batch;
   now: number;
-  /** How many verified employees can refer; null while referrals are off. */
-  helpers: number | null;
+  /** How many verified employees can refer. */
+  helpers: number;
 }
 
 /** Everything known about one role. The same content fills the side panel and the phone's sheet. */
@@ -63,8 +63,8 @@ export function RoleDetail({ role, batch, now, helpers }: Props) {
         </div>
       </div>
       <div className="foot-actions">
-        {helpers !== null && role.company && role.kind !== 'challenge' && (
-          <Link to={`/referrals?company=${role.companySlug}&role=${role.id}`} className={`btn${helpers ? ' tint' : ''}`}>{helpers ? `${helpers} can refer you` : 'Get referred'}</Link>
+        {role.company && role.kind !== 'challenge' && (
+          <Link to={`/referrals?role=${role.id}`} className={`btn${helpers ? ' tint' : ''}`}>{helpers ? `${helpers} can refer you` : 'Get referred'}</Link>
         )}
         <a className="btn solid" href={role.applyUrl} target="_blank" rel="noopener noreferrer" onClick={() => leftToApply(item)}>
           Apply<ArrowUpRight size={18} aria-hidden="true" /><span className="sr"> for {role.title} (opens {role.applyHost})</span>
