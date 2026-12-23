@@ -1,4 +1,4 @@
-import { Check, FileText, Minus, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Check, ClipboardPaste, FileText, Minus, Sparkles } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { Fit } from '../../shared/fit.js';
 import { message, post, useAction, useReferrals } from '../lib/api';
@@ -12,7 +12,7 @@ const VERDICT = { strong: 'Strong fit', possible: 'Possible fit', stretch: 'A st
 const NONE: number[] = [];
 
 /** "Am I a good fit?" for one role. The resume is compared here, on the device. */
-export function FitCheck({ id, title, batches = NONE }: { id: string; title: string; batches?: number[] }) {
+export function FitCheck({ id, title, batches = NONE, applyUrl }: { id: string; title: string; batches?: number[]; applyUrl?: string }) {
   const resume = useResume();
   const answer = useAnswers()[id];
   const [step, setStep] = useState<'show' | 'resume' | 'job'>('show');
@@ -50,7 +50,7 @@ export function FitCheck({ id, title, batches = NONE }: { id: string; title: str
       <button type="button" className="btn small" onClick={again}>Try again</button>
     </>
   );
-  else if (!found.fit || step === 'job') body = <JobForm id={id} title={title} onDone={again} onCancel={found.fit ? () => setStep('show') : undefined} />;
+  else if (!found.fit || step === 'job') body = <JobForm id={id} title={title} applyUrl={applyUrl} onDone={again} onCancel={found.fit ? () => setStep('show') : undefined} />;
   else body = (
     <>
       <Result fit={answer ?? found.fit} byAi={Boolean(answer)}>
@@ -117,19 +117,33 @@ function ResumeForm({ kept, onDone, onCancel }: { kept: boolean; onDone: () => v
   );
 }
 
-function JobForm({ id, title, onDone, onCancel }: { id: string; title: string; onDone: () => void; onCancel?: () => void }) {
+/** For a page we may not or cannot read: the student copies the text there, and one tap here does the rest. */
+function JobForm({ id, title, applyUrl, onDone, onCancel }: { id: string; title: string; applyUrl?: string; onDone: () => void; onCancel?: () => void }) {
   const [text, setText] = useState('');
-  const { busy, run } = useAction();
+  const [typing, setTyping] = useState(!navigator.clipboard?.readText);
+  const { busy, error, run } = useAction();
   const field = useId();
+  const linkedIn = applyUrl !== undefined && URL.canParse(applyUrl) && /(^|\.)linkedin\.com$/.test(new URL(applyUrl).hostname);
+  const compare = async (job: string) => { keepJob(id, (await import('../../shared/fit.js')).readJob(job, title), job); onDone(); };
+  const paste = () => run(async () => {
+    let copied;
+    try { copied = (await navigator.clipboard.readText()).trim(); } catch { setTyping(true); throw new Error('Your browser did not let us paste. Hold the box below and choose Paste.'); }
+    if (copied.length < MIN_JOB) throw new Error('That is too short to be a job description. Open the job, copy all of “About the job”, then try again.');
+    await compare(copied.slice(0, 15_000));
+  });
   return (
-    <form className="form" onSubmit={(e) => { e.preventDefault(); void run(async () => { keepJob(id, (await import('../../shared/fit.js')).readJob(text, title), text.trim()); onDone(); }); }}>
-      <div className="field">
-        <label htmlFor={field}>Paste the job description</label>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); void run(() => compare(text.trim())); }}>
+      <p className="hint">{linkedIn ? 'LinkedIn does not let other apps read its jobs.' : 'This job page cannot be read by other apps.'} Open the job, copy its description, then come back and tap Paste.</p>
+      {error && <p className="note bad" role="alert">{error}</p>}
+      {typing && <div className="field">
+        <label htmlFor={field}>Job description</label>
         <textarea id={field} className="input" value={text} maxLength={15_000} onChange={(e) => setText(e.target.value)} />
-        <span className="hint">{onCancel ? 'Copy the full description from the job page and paste it here.' : 'We cannot read this job page. Open it with Apply, copy the description and paste it here.'}</span>
-      </div>
+      </div>}
       <div className="actions">
-        <button className="btn small solid" disabled={busy || text.trim().length < MIN_JOB}>Compare</button>
+        {applyUrl && <a className="btn small" href={applyUrl} target="_blank" rel="noopener noreferrer">Open the job<ArrowUpRight size={14} aria-hidden="true" /></a>}
+        {typing
+          ? <button className="btn small solid" disabled={busy || text.trim().length < MIN_JOB}>Compare</button>
+          : <button type="button" className="btn small solid" disabled={busy} onClick={() => void paste()}><ClipboardPaste size={16} aria-hidden="true" />{busy ? 'One moment…' : 'Paste and compare'}</button>}
         {onCancel && <button type="button" className="btn small" onClick={onCancel}>Cancel</button>}
       </div>
     </form>
