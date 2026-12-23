@@ -8,7 +8,7 @@ import pg from 'pg';
  */
 
 /** Raise this whenever SCHEMA changes. Changes must keep working with the version already live. */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const SCHEMA = `
 create table if not exists schema_version (version int primary key, applied_at timestamptz not null default now());
 create table if not exists users (
@@ -169,6 +169,10 @@ create table if not exists reminders (
   primary key (sub_id, item_id, kind)
 );
 create index if not exists reminders_waiting on reminders (send_at) where sent_at is null;
+-- Version 6: alerts for several batches, and for software roles only. No batches yet means the single one above.
+alter table push_subs add column if not exists batches int[];
+alter table push_subs add column if not exists software boolean not null default false;
+alter table seen_roles add column if not exists software boolean;
 insert into schema_version (version) values (${SCHEMA_VERSION}) on conflict do nothing;
 `;
 

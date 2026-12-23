@@ -171,6 +171,10 @@ main { position: relative; overflow-x: clip; }
 .chip { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.5rem; padding: 0 0.8125rem; border-radius: 0.625rem; border: 1.5px solid var(--line); font-weight: 600; font-size: 0.875rem; white-space: nowrap; background: var(--raised); transition: border-color 0.16s, background-color 0.16s; }
 .chip:hover { border-color: var(--ink); }
 .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.alertfor { display: grid; gap: 1.25rem; }
+.alertfor h3 { font-size: 1rem; margin-bottom: 0.625rem; }
+.alertfor .quiet { font-size: 0.875rem; color: var(--ink-2); }
+.alertfor .chip { min-height: 2.75rem; }
 .tools select.input, .livebar select.input { width: auto; min-height: 2.5rem; padding-block: 0.375rem; font-size: 0.875rem; font-weight: 600; border-color: var(--line); }
 .day { font-family: 'Hanken Grotesk Variable', sans-serif; font-stretch: normal; letter-spacing: 0; font-size: 0.9375rem; font-weight: 700; color: var(--ink-2); padding: 1.625rem 0 0.375rem; }
 .deck > * { min-width: 0; }

@@ -24,7 +24,7 @@ export default function GetApp() {
           </section>
         )}
         <section className="stack prose">
-          <h2>Alerts for your batch</h2>
+          <h2>Alerts for new roles</h2>
           <p>We tell you soon after a new role appears. Roles found between 10 at night and 8 in the morning are sent together at 8. If you track roles, you are also reminded before one closes and before an interview.</p>
           {alerts === 'none' && <p className="note">This browser cannot show alerts.</p>}
           {alerts === 'install' && <p className="note">On an iPhone, alerts work after you add Internify to your home screen and open it from there.</p>}

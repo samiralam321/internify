@@ -1,9 +1,8 @@
 import { Bell, BellRing, CloudCheck, CloudOff, CloudUpload } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { sendReminders, turnOn, useAlerts } from '../lib/alerts';
+import { sendReminders, turnOn, useAlerts, useChoice } from '../lib/alerts';
 import { useAction, useFeed, useReferrals } from '../lib/api';
 import { signOut, startWithAccount, turnOffBackup, turnOnBackup, useBackup, useBackupKeeper } from '../lib/backup';
-import { useBatch } from '../lib/batch';
 import { ago, useNow } from '../lib/format';
 import { remindersFor } from '../lib/reminders';
 import { Link } from '../lib/router';
@@ -29,11 +28,11 @@ export function TrackerKeeper() {
 /** Offers reminders until they are on. */
 export function Reminders() {
   const state = useAlerts();
-  const batch = useBatch();
+  const want = useChoice();
   const { busy, error, run } = useAction();
   if (state === 'none') return null;
   const on = state === 'on';
-  const start = () => run(async () => { await turnOn(batch); say('Reminders are on'); });
+  const start = () => run(async () => { await turnOn(want); say('Reminders are on'); });
   return (
     <section className="keep" aria-label="Reminders">
       {on ? <BellRing size={22} aria-hidden="true" /> : <Bell size={22} aria-hidden="true" />}

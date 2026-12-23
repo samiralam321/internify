@@ -6,6 +6,7 @@ import { fail, text } from './http.js';
 import { limit } from './limits.js';
 import { siteUrl } from './mail.js';
 import { mapLimit } from './links.js';
+import { isSoftware } from './software.js';
 
 const GAP_MINUTES = 10;
 const PER_ROUND = 100;
@@ -52,30 +53,38 @@ function endpointOf(/** @type {unknown} */ value) {
 
 /** @param {import('./db.js').Database} db @param {any} body @param {string} ip */
 export async function saveSub(db, body, ip) {
-  await limit(db, `push:${createHash('sha256').update(ip).digest('hex').slice(0, 24)}`, 30, 3600);
   const endpoint = endpointOf(body.endpoint);
+  // A campus shares one address, so a device that only renews does not use up the places for new ones.
+  const { rows: known } = await db.query('select 1 from push_subs where id = $1', [idOf(endpoint)]);
+  await limit(db, `push${known.length ? '-again' : ''}:${createHash('sha256').update(ip).digest('hex').slice(0, 24)}`, known.length ? 300 : 30, 3600);
   const { p256dh, auth } = body.keys ?? {};
   if (typeof p256dh !== 'string' || !/^[\w-]{87}=?$/.test(p256dh) || typeof auth !== 'string' || !/^[\w-]{22}(==)?$/.test(auth)) fail(400, 'This browser sent an alert address we cannot use.');
-  const batch = body.batch === 'all' ? null : Number(body.batch);
-  if (batch !== null && (!Number.isInteger(batch) || batch < 2000 || batch > 2100)) fail(400, 'Choose your graduation year.');
+  // A page opened before this version sends one batch, or 'all'.
+  const asked = body.batches ?? (body.batch === 'all' ? [] : [Number(body.batch)]);
+  if (!Array.isArray(asked) || asked.length > 10 || asked.some((b) => !Number.isInteger(b) || b < 2000 || b > 2100)) fail(400, 'Choose your graduation year.');
+  const batches = [...new Set(asked)].sort();
   const { rows: [{ n }] } = await db.query('select count(*)::int as n from push_subs');
   if (n >= MAX_SUBS) fail(503, 'Alerts are full right now. Try again later.');
   await db.query(
-    `insert into push_subs (id, endpoint, p256dh, auth, batch) values ($1, $2, $3, $4, $5)
-     on conflict (id) do update set p256dh = excluded.p256dh, auth = excluded.auth, batch = excluded.batch, updated_at = now()`,
-    [idOf(endpoint), endpoint, p256dh, auth, batch]);
+    `insert into push_subs (id, endpoint, p256dh, auth, batch, batches, software) values ($1, $2, $3, $4, $5, $6, $7)
+     on conflict (id) do update set p256dh = excluded.p256dh, auth = excluded.auth, batch = excluded.batch, batches = excluded.batches, software = excluded.software, updated_at = now()`,
+    [idOf(endpoint), endpoint, p256dh, auth, batches[0] ?? null, batches, body.software === true]);
 }
 
 /** @param {import('./db.js').Database} db @param {any} body */
 export const dropSub = (db, body) => db.query('delete from push_subs where id = $1', [idOf(endpointOf(body.endpoint))]);
 
+/** The batches a device waits for; an empty list means every batch. */
+const BATCHES = "coalesce(s.batches, case when s.batch is null then '{}' else array[s.batch] end)";
+const forBatches = (/** @type {number[]} */ list) => (list.length ? ` for the batch${list.length > 1 ? 'es' : ''} of ${list.join(', ').replace(/, (\d+)$/, ' and $1')}` : '');
+
 /** Sends one message to the device that asks, at any hour, so its owner can see that alerts arrive. @param {import('./db.js').Database} db @param {any} body */
 export async function testSub(db, body) {
   const id = idOf(endpointOf(body.endpoint));
-  const { rows: [sub] } = await db.query('select endpoint, p256dh, auth, batch from push_subs where id = $1', [id]);
+  const { rows: [sub] } = await db.query(`select endpoint, p256dh, auth, software, ${BATCHES} as batches from push_subs s where id = $1`, [id]);
   if (!sub) return fail(409, 'This device is not signed up for alerts. Turn them on again.');
   await limit(db, `push-test:${id.slice(0, 24)}`, 6, 3600);
-  const status = await send(sub, JSON.stringify({ title: 'Alerts are working', body: `You will hear about new roles${sub.batch ? ` for the batch of ${sub.batch}` : ''} here.`, url: '/', tag: 'test' }));
+  const status = await send(sub, JSON.stringify({ title: 'Alerts are working', body: `You will hear about new ${sub.software ? 'software ' : ''}roles${forBatches(sub.batches)} here.`, url: '/', tag: 'test' }));
   if (status === 404 || status === 410) {
     await db.query('delete from push_subs where id = $1', [id]);
     fail(409, 'This device is not signed up for alerts any more. Turn them on again.');
@@ -86,12 +95,12 @@ export async function testSub(db, body) {
 /** Nobody wants a job alert at 3 in the morning; roles found at night are told at 8, Indian time. */
 export const isNight = (/** @type {number} */ now) => { const h = new Date(now + 5.5 * 3_600_000).getUTCHours(); return h >= 22 || h < 8; };
 
-/** @param {any[]} roles @param {number | null} batch */
-export function words(roles, batch) {
+/** @param {any[]} roles @param {number[]} [batches] */
+export function words(roles, batches = []) {
   const name = (/** @type {any} */ r) => (r.company ? `${r.title} at ${r.company}` : r.title);
   if (roles.length === 1) return { title: name(roles[0]), body: [roles[0].pay, 'Posted just now'].filter(Boolean).join(' · '), url: `/?role=${roles[0].id}` };
   const rest = roles.length - 3;
-  return { title: `${roles.length} new roles${batch ? ` for the batch of ${batch}` : ''}`, body: roles.slice(0, 3).map(name).join(', ') + (rest > 0 ? ` and ${rest} more` : ''), url: '/' };
+  return { title: `${roles.length} new roles${forBatches(batches)}`, body: roles.slice(0, 3).map(name).join(', ') + (rest > 0 ? ` and ${rest} more` : ''), url: '/' };
 }
 
 /**
@@ -103,14 +112,15 @@ export async function announce(db, jobs, now = Date.now()) {
   // On the very first run, and for old posts that turn up late, nothing is news.
   const news = (/** @type {typeof jobs[number]} */ j) => !first && now - Date.parse(j.firstPostedAt) < 2 * 86_400_000;
   await db.query(
-    `insert into seen_roles (id, title, company, pay, batches, open_to_all, first_seen)
-     select x.id, x.title, x.company, x.pay, coalesce(array(select jsonb_array_elements_text(x.batches)::int), '{}'), x.open, case when x.news then now() else now() - interval '100 days' end
-       from jsonb_to_recordset($1::jsonb) as x(id text, title text, company text, pay text, batches jsonb, open boolean, news boolean)
+    `insert into seen_roles (id, title, company, pay, batches, open_to_all, software, first_seen)
+     select x.id, x.title, x.company, x.pay, coalesce(array(select jsonb_array_elements_text(x.batches)::int), '{}'), x.open, x.software, case when x.news then now() else now() - interval '100 days' end
+       from jsonb_to_recordset($1::jsonb) as x(id text, title text, company text, pay text, batches jsonb, open boolean, software boolean, news boolean)
      on conflict (id) do nothing`,
-    [JSON.stringify(jobs.map((j) => ({ id: j.id, title: j.title, company: j.company, pay: j.pay, batches: j.batches, open: j.openToAll, news: news(j) })))]);
+    [JSON.stringify(jobs.map((j) => ({ id: j.id, title: j.title, company: j.company, pay: j.pay, batches: j.batches, open: j.openToAll, software: isSoftware(j.title), news: news(j) })))]);
   if (isNight(now)) return 0;
   // A role that names no batch may be for anyone, as the list on the site shows it too.
-  const match = "(s.batch is null or r.open_to_all or r.batches = '{}' or s.batch = any(r.batches))";
+  // The same goes for a title that does not say what kind of role it is.
+  const match = `(${BATCHES} = '{}' or r.open_to_all or r.batches = '{}' or ${BATCHES} && r.batches) and (not s.software or r.software is not false)`;
   // Marked as told in the same step that picks them, so two servers never send the same alert twice.
   const { rows: due } = await db.query(
     `with due as (
@@ -119,12 +129,13 @@ export async function announce(db, jobs, now = Date.now()) {
           and exists (select 1 from seen_roles r where r.first_seen > s.told_at and ${match})
         order by s.told_at limit ${PER_ROUND} for update skip locked)
      update push_subs p set told_at = now() from due where p.id = due.id
-     returning p.id, p.endpoint, p.p256dh, p.auth, p.batch, due.told_at as since`, [GAP_MINUTES]);
+     returning p.id, p.endpoint, p.p256dh, p.auth, due.told_at as since`, [GAP_MINUTES]);
   const gone = await mapLimit(due, 10, async (s) => {
     const { rows } = await db.query(
-      `select r.id, r.title, r.company, r.pay from seen_roles r, (select $1::int as batch) s where r.first_seen > $2 and ${match} order by r.first_seen desc limit 50`, [s.batch, s.since]);
+      `select r.id, r.title, r.company, r.pay, ${BATCHES} as batches from seen_roles r, push_subs s where s.id = $1 and r.first_seen > $2 and ${match}
+        order by (s.software and r.software is true) desc, r.first_seen desc limit 50`, [s.id, s.since]);
     if (!rows.length) return null;
-    const status = await send(s, JSON.stringify(words(rows, s.batch)));
+    const status = await send(s, JSON.stringify(words(rows, rows[0].batches)));
     if (again(status)) await db.query('update push_subs set told_at = $2 where id = $1', [s.id, s.since]);
     return status === 404 || status === 410 ? s.id : null;
   });
