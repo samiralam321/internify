@@ -1,7 +1,9 @@
 import { waitUntil } from '@vercel/functions';
+import { boardJobs, refreshBoards } from '../server/boards.js';
 import { database, hasDatabase } from '../server/db.js';
 import { getFeed } from '../server/feed.js';
 import { withLogos } from '../server/logos.js';
+import { checkOpenings, closedIds } from '../server/openings.js';
 import { announce } from '../server/push.js';
 
 const SAVE_EVERY = 10 * 60_000;
@@ -33,13 +35,17 @@ function dress(raw) {
   if (dressed?.raw !== raw) {
     const ready = (async () => {
       const db = hasDatabase() ? await quickly(database()) : null;
-      const jobs = (db && (await quickly(withLogos(raw.jobs, db), 4000))) || (await withLogos(raw.jobs, null));
+      const gone = (db && (await quickly(closedIds(db, raw.jobs.map((j) => j.id))))) || new Set();
+      const open = raw.jobs.filter((j) => !gone.has(j.id));
+      const jobs = (db && (await quickly(withLogos(open, db), 4000))) || (await withLogos(open, null));
       const feed = { ...raw, jobs };
       // Nobody waits for these: the list is answered first.
       waitUntil((async () => {
         await keepCopy(feed);
         // A preview shares the database, and must not use up or send the real alerts.
-        if (db && (process.env.VERCEL_ENV ?? 'production') === 'production') await quickly(announce(db, raw.jobs), 15_000);
+        if (db && (process.env.VERCEL_ENV ?? 'production') === 'production') await quickly(announce(db, open), 15_000);
+        // Then the slower checks, for the next visitors.
+        if (db) await Promise.all([quickly(checkOpenings(db, raw.jobs), 20_000), quickly(refreshBoards(db), 22_000)]);
       })());
       return feed;
     })();
@@ -47,6 +53,9 @@ function dress(raw) {
   }
   return dressed.ready;
 }
+
+/** Roles from employers' own lists, as last read. */
+const more = async () => (hasDatabase() ? (await quickly(database().then((db) => boardJobs(db)))) ?? [] : []);
 
 async function lastCopy() {
   if (!hasDatabase()) return null;
@@ -66,7 +75,7 @@ const answer = (/** @type {unknown} */ feed) => Response.json(feed, {
 
 export async function GET() {
   try {
-    return answer(await dress(await getFeed()));
+    return answer(await dress(await getFeed({ more })));
   } catch (err) {
     console.error('feed failed:', err instanceof Error ? err.message : 'unknown');
     const copy = await lastCopy();
