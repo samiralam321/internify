@@ -3,25 +3,15 @@ import { flushSync } from 'react-dom';
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const isPhone = () => window.matchMedia('(max-width: 46rem)').matches;
 
-/** Changes the page. On a phone the old one fades into the new one, while the bars stay still. */
+/** Changes the page. On a phone the new one fades in; the bars above and below are never touched. */
 export function changePage(change: () => void) {
-  if (!document.startViewTransition || !isPhone() || calm() || document.hidden) { change(); return; }
-  const root = document.documentElement;
-  root.classList.add('moving');
-  let done = false;
-  const once = () => { if (!done) { done = true; flushSync(change); } };
-  const move = document.startViewTransition(async () => {
-    once();
-    // A page opened for the first time needs a moment to appear.
-    await new Promise((ready) => setTimeout(ready, 30));
-  });
-  // The fade is a bonus: if the screen is not being drawn, the page opens without it.
-  setTimeout(() => { if (!done) { move.skipTransition(); once(); } }, 200);
-  move.ready.catch(() => { /* skipped */ });
-  move.finished.catch(() => { /* a newer change took over */ }).finally(() => root.classList.remove('moving'));
+  if (!isPhone() || calm()) { change(); return; }
+  flushSync(change);
+  document.getElementById('main')?.animate({ opacity: [0, 1] }, { duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
 }
 
-const PRESS = '.btn, .chip, .tabs a, .role, .onband, .picker label, .picks button, .ways a, .prog > button, .portals a';
+// The bottom tabs are left out: their own green pill answers the tap.
+const PRESS = '.btn, .chip, .role, .onband, .picker label, .picks button, .ways a, .prog > button, .portals a';
 
 /** How long a finger must rest before it counts as a press, and how far it may move. Both are what Android uses. */
 const PRESS_MS = 100;

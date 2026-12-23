@@ -53,7 +53,7 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 ## The phone app
 
 - Android paints its bottom button bar with `theme_color` from `public/manifest.webmanifest`. It is one fixed colour, so it matches the white tab bar. The top bar follows the batch through the `theme-color` tag. An installed app picks up a new manifest only when Chrome updates it, or when it is installed again.
-- `src/lib/motion.ts` has the page fade and the touch ripple, `openTab` in `src/lib/router.tsx` makes each tab remember its place, and `PullToRefresh.tsx` and `Snackbar.tsx` do what their names say.
+- `src/lib/motion.ts` has the page fade and the touch ripple (which shows only on a real press, never on the bottom tabs), `openTab` in `src/lib/router.tsx` makes each tab remember its place, and `PullToRefresh.tsx` and `Snackbar.tsx` do what their names say.
 
 ## Updates and alerts
 
