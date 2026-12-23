@@ -17,17 +17,17 @@ test('email domains', () => {
 
 test('sign-in: wrong codes run out, a code works once, resends are limited', async () => {
   const email = 'lock@example.org';
-  await call('login.start', { email });
+  const { cookie } = await call('login.start', { email });
   assert.equal((await call('login.start', { email })).status, 429);
   const good = codeFor(email);
   const bad = good === '000000' ? '111111' : '000000';
-  for (let i = 0; i < 5; i += 1) assert.equal((await call('login.finish', { email, code: bad })).status, 400);
-  assert.equal((await call('login.finish', { email, code: good })).status, 400, 'locked after 5 tries');
+  for (let i = 0; i < 5; i += 1) assert.equal((await call('login.finish', { email, code: bad }, cookie)).status, 400);
+  assert.equal((await call('login.finish', { email, code: good }, cookie)).status, 400, 'locked after 5 tries');
   const second = 'once@example.org';
-  await call('login.start', { email: second });
-  const ok = await call('login.finish', { email: second, code: codeFor(second) });
-  assert.match(ok.raw, /HttpOnly; SameSite=Lax/);
-  assert.equal((await call('login.finish', { email: second, code: codeFor(second) })).status, 400);
+  const other = await call('login.start', { email: second });
+  const ok = await call('login.finish', { email: second, code: codeFor(second) }, other.cookie);
+  assert.match(ok.raw, /HttpOnly; SameSite=Strict/);
+  assert.equal((await call('login.finish', { email: second, code: codeFor(second) }, other.cookie)).status, 400);
 });
 
 test('only a work mailbox can refer, and the company cannot be faked', async () => {

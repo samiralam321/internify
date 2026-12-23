@@ -2,7 +2,7 @@ import { Component, Suspense, lazy, useEffect, useRef, type ReactNode } from 're
 import { ApplyPrompt } from './components/ApplyPrompt';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
-import { DataProvider } from './lib/api';
+import { CACHE, DataProvider } from './lib/api';
 import { applyBatchColour } from './lib/batch';
 import { Link, useRoute } from './lib/router';
 import { Home } from './pages/Home';
@@ -24,6 +24,10 @@ function NotFound() {
 class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
   state = { broken: false };
   static getDerivedStateFromError() { return { broken: true }; }
+  componentDidCatch() {
+    // If the saved list is what broke the page, reloading must not bring it back.
+    try { localStorage.removeItem(CACHE); } catch { /* storage is blocked */ }
+  }
   render() {
     if (!this.state.broken) return this.props.children;
     return <div className="wrap page"><div className="empty"><h1 style={{ fontSize: '2.25rem' }}>This page stopped working</h1><p>Reloading usually fixes it. Your tracker is safe.</p><button type="button" className="btn solid" onClick={() => window.location.reload()}>Reload</button></div></div>;

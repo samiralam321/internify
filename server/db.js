@@ -7,7 +7,10 @@ import pg from 'pg';
  * @typedef {Tx & {exec: (sql: string) => Promise<unknown>, transaction: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>}} Database
  */
 
+/** Raise this whenever SCHEMA changes. Changes must keep working with the version already live. */
+const SCHEMA_VERSION = 2;
 const SCHEMA = `
+create table if not exists schema_version (version int primary key, applied_at timestamptz not null default now());
 create table if not exists users (
   id uuid primary key,
   email text not null unique,
@@ -86,6 +89,28 @@ create table if not exists watches (
   created_at timestamptz not null default now(),
   primary key (user_id, company_slug)
 );
+-- Version 2: one account per mailbox, shared limits, lasting blocks, a spare copy of the feed.
+alter table users add column if not exists identity text;
+update users set identity = case when split_part(email, '@', 2) in ('gmail.com', 'googlemail.com')
+  then replace(split_part(email, '@', 1), '.', '') || '@gmail.com' else email end where identity is null;
+create unique index if not exists users_identity on users (identity);
+create index if not exists sessions_user on sessions (user_id);
+create table if not exists rate_limits (
+  key text not null,
+  window_start timestamptz not null,
+  n int not null,
+  primary key (key, window_start)
+);
+create table if not exists blocked_people (
+  person_hash text primary key,
+  created_at timestamptz not null default now()
+);
+create table if not exists feed_copy (
+  id int primary key check (id = 1),
+  body jsonb not null,
+  saved_at timestamptz not null default now()
+);
+insert into schema_version (version) values (${SCHEMA_VERSION}) on conflict do nothing;
 `;
 
 /** @type {Database | null} */
@@ -106,7 +131,8 @@ export const hasDatabase = () => Boolean(injected || databaseUrl());
 
 /** @returns {Database} */
 function connect() {
-  const connectionString = databaseUrl();
+  // "require" is about to stop checking the server's certificate in pg; keep checking it.
+  const connectionString = databaseUrl().replace(/([?&]sslmode=)(prefer|require|verify-ca)\b/, '$1verify-full');
   const local = /@(localhost|127\.0\.0\.1)[:/]/.test(connectionString);
   const pool = new pg.Pool({ connectionString, max: 3, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 8_000, ...(local || /sslmode=/.test(connectionString) ? {} : { ssl: true }) });
   pool.on('error', (err) => console.error('idle database client failed', err.message));
@@ -130,15 +156,31 @@ function connect() {
   };
 }
 
+async function prepare(/** @type {Database} */ db) {
+  try {
+    const { rows } = await db.query('select max(version)::int as version from schema_version');
+    if (rows[0].version >= SCHEMA_VERSION) return;
+  } catch { /* a new database has no such table yet */ }
+  // Sent as one message, so it is one transaction: every change or none.
+  // The lock stops two cold starts from making them at once.
+  await db.exec(`select pg_advisory_xact_lock(724001); ${SCHEMA}`);
+}
+
+/** Old sign-ins and finished requests are not kept forever. @param {Database} db */
+export async function tidy(db) {
+  await db.query("delete from login_codes where created_at < now() - interval '1 day'");
+  await db.query("delete from rate_limits where window_start < now() - interval '2 days'");
+  await db.query('delete from sessions where expires_at < now()');
+  await db.query("delete from requests where status <> 'referred' and updated_at < now() - interval '180 days'");
+  // A finished referral stays in the count, without the student's details.
+  await db.query("update requests set student = '{}', note = '', reply = null where status = 'referred' and updated_at < now() - interval '180 days' and student <> '{}'");
+}
+
 /** Returns the database with its tables in place. */
 export async function database() {
   if (!injected && !databaseUrl()) throw new Error('No database configured');
   const db = injected ?? (live ??= connect());
-  ready ??= db
-    // Sent as one message, so it is one transaction: all tables or none.
-    // The lock stops two cold starts from creating them at once.
-    .exec(`select pg_advisory_xact_lock(724001); ${SCHEMA}`)
-    .then(() => undefined, (err) => { ready = null; throw err; });
+  ready ??= prepare(db).catch((err) => { ready = null; throw err; });
   await ready;
   return db;
 }

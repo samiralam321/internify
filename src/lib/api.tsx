@@ -1,8 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Feed, Me, Referrer } from '../types/live';
 
+/** Told when the server says the sign-in has ended, so the page stops showing the old account. */
+let onSignedOut: (() => void) | null = null;
+
 async function readJson<T>(res: Response): Promise<T> {
   const body = await res.json().catch(() => null);
+  if (res.status === 401) onSignedOut?.();
   if (!res.ok || body === null) throw new Error(body?.error ?? 'We could not reach Internify. Check your connection and try again.');
   return body as T;
 }
@@ -21,13 +25,16 @@ export const message = (err: unknown) => (err instanceof Error ? err.message : '
 
 /* ------------------------------------------------------------------ live feed */
 
-const CACHE = 'internify:feed';
+export const CACHE = 'internify:feed';
 const POLL = 120_000;
 
 function cachedFeed(): Feed | null {
   try {
     const feed = JSON.parse(localStorage.getItem(CACHE) ?? 'null') as Feed | null;
-    return feed && Array.isArray(feed.jobs) && Array.isArray(feed.sources) && Date.now() - Date.parse(feed.fetchedAt) < 86_400_000 ? feed : null;
+    if (!feed || !Array.isArray(feed.jobs) || !Array.isArray(feed.sources) || !(Date.now() - Date.parse(feed.fetchedAt) < 86_400_000)) return null;
+    // A copy saved yesterday can hold roles that have closed since.
+    const now = new Date().toISOString();
+    return { ...feed, jobs: feed.jobs.filter((j) => typeof j?.id === 'string' && /^https?:/.test(j.applyUrl) && Array.isArray(j.batches) && (!j.deadline || j.deadline > now)) };
   } catch { return null; }
 }
 
@@ -49,6 +56,7 @@ function useFeedSource(): FeedState {
   const shown = useRef<Feed | null>(null);
   const checkedAt = useRef(0);
   const busy = useRef(false);
+  const hurried = useRef(0);
 
   const load = useCallback(async (hold: boolean) => {
     if (busy.current) return;
@@ -64,7 +72,9 @@ function useFeedSource(): FeedState {
       if (hold && shown.current && fresh.jobs.some((j) => !known.has(j.id))) setNext(fresh);
       else { shown.current = fresh; setFeed(fresh); setNext(null); }
       // The CDN may hand out an older copy while it fetches a new one.
-      if (Date.now() - Date.parse(fresh.fetchedAt) > 300_000) checkedAt.current = Date.now() - POLL + 8_000;
+      // Look again soon, but only twice, so a long outage is not met with a rush of requests.
+      if (Date.now() - Date.parse(fresh.fetchedAt) <= 300_000) hurried.current = 0;
+      else if (hurried.current < 2) { hurried.current += 1; checkedAt.current = Date.now() - POLL + 8_000; }
     } catch (err) {
       setError(message(err));
       checkedAt.current = Date.now() - POLL + 30_000;
@@ -119,7 +129,11 @@ function useReferralSource(): ReferralState {
       return null;
     }
   }, []);
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    void reload();
+    onSignedOut = () => void reload();
+    return () => { onSignedOut = null; };
+  }, [reload]);
   return { ...state, error, reload };
 }
 

@@ -35,7 +35,7 @@ function BatchPicker({ batch }: { batch: Batch }) {
   return (
     <fieldset className="picker">
       <legend>When do you graduate?</legend>
-      {[...BATCHES, 'all' as const].map((b) => (
+      {[...(batch === 'all' || BATCHES.includes(batch) ? BATCHES : [...BATCHES, batch].sort()), 'all' as const].map((b) => (
         <label key={b}>
           <input type="radio" name="batch" checked={batch === b} onChange={() => setBatch(b)} aria-label={b === 'all' ? 'Every batch' : String(b)} />
           <span>{b === 'all' ? 'All' : short(b)}</span>
