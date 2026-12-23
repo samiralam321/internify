@@ -49,7 +49,7 @@ export function boardOf(url) {
   }
   if (host === 'unstop.com') { const n = url.pathname.match(/-(\d{4,12})\/?$/)?.[1]; return n ? { system: 'unstop', token: 'unstop', id: n } : null; }
   // Some companies show Greenhouse roles on their own site.
-  const id = url.searchParams.get('gh_jid');
+  const id = url.searchParams.get('gh_jid') ?? url.pathname.match(/(?:^|[/.-])(\d{6,12})\/?$/)?.[1];
   const board = id && /^\d+$/.test(id) ? BOARDS.find((b) => b.system === 'greenhouse' && (host === b.site || host.endsWith(`.${b.site}`))) : null;
   return board && id ? { system: 'greenhouse', token: board.token, id } : null;
 }

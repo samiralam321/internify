@@ -187,6 +187,8 @@ test('finds the description and the hiring system', () => {
   assert.equal(sys('https://jobs.smartrecruiters.com/Swiggy/744000-intern'), 'smartrecruiters/Swiggy/744000');
   assert.equal(sys('https://job-boards.greenhouse.io/groww/jobs/123'), 'greenhouse/groww/123');
   assert.equal(sys('https://www.rubrik.com/careers?gh_jid=77'), 'greenhouse/rubrik/77');
+  assert.equal(sys('https://www.rubrik.com/company/careers/departments/job.8166537'), 'greenhouse/rubrik/8166537');
+  assert.equal(sys('https://careers.acme.com/job.8166537'), null);
   assert.equal(sys('https://jobs.lever.co/%2e%2e/x'), null);
   assert.equal(sys('https://careers.acme.com/1'), null);
 });
