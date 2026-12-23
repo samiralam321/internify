@@ -6,7 +6,7 @@ import { forgetBackup, signOut } from '../lib/backup';
 import { forgetResume, useResume } from '../lib/resume';
 
 export default function Privacy() {
-  const { me, fit, reload } = useReferrals();
+  const { me, reload } = useReferrals();
   const resumeKept = useResume() !== null;
   const { busy, error, run } = useAction();
   const [sure, setSure] = useState(false);
@@ -25,12 +25,9 @@ export default function Privacy() {
         <p>Your browser gives us an address for sending alerts to that one device. We store it with the batch you picked, and nothing about who you are. If you track roles, we also store the title, company and date of each coming reminder until that date has passed. Turning alerts off deletes all of it, and so does not opening the app for four months.</p>
         <h2>If you back up your tracker</h2>
         <p>We store your email and the roles in your tracker: title, company, link, stage and dates. Nobody else can see them. You can delete the copy on the Tracker page at any time. Signing out also clears the tracker from that device, and it returns when you sign in.</p>
-        {(fit || resumeKept) && <>
-          <h2>If you check your fit for a role</h2>
-          <p>Your PDF is read on your device and never uploaded. Only its text is sent, after you have seen it, with emails and phone numbers taken out. It goes to Claude, an AI made by Anthropic, together with the job. We do not store your resume or the answer. Anthropic may keep them for up to 30 days, or longer if its safety checks flag something, and does not train its models on them.</p>
-          <p>Your resume text and your results stay on this device until you remove them or sign out. We count how many checks you make in a day.</p>
-          {resumeKept && <div><button type="button" className="btn" onClick={forgetResume}>Remove my resume from this device</button></div>}
-        </>}
+        <h2>If you check your fit for a role</h2>
+        <p>Your resume stays on this device. The PDF is read here, and the comparison with the job runs here too. We never receive the file, its text or the result. It stays until you remove it or sign out.</p>
+        {resumeKept && <div><button type="button" className="btn" onClick={forgetResume}>Remove my resume from this device</button></div>}
         <h2>If you ask for a referral</h2>
         <p>Your name, college, resume link, notes and the people you asked stay on this device. When you send a note from your own email or LinkedIn, we never see it. If you use a shared computer, clear them when you are done.</p>
         {kept && <div><button type="button" className="btn" onClick={forgetMe}>Clear my referral details from this device</button></div>}

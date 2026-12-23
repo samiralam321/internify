@@ -115,8 +115,6 @@ function useFeedSource(): FeedState {
 export interface ReferralState {
   /** null until the first answer arrives. */
   enabled: boolean | null;
-  /** Whether a resume can be compared with a role. */
-  fit?: boolean;
   referrers: Referrer[];
   me: Me | null;
   error: string | null;
@@ -124,11 +122,11 @@ export interface ReferralState {
 }
 
 function useReferralSource(): ReferralState {
-  const [state, setState] = useState<{ enabled: boolean | null; fit?: boolean; referrers: Referrer[]; me: Me | null }>({ enabled: null, referrers: [], me: null });
+  const [state, setState] = useState<{ enabled: boolean | null; referrers: Referrer[]; me: Me | null }>({ enabled: null, referrers: [], me: null });
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async () => {
     try {
-      const next = await getJson<{ enabled: boolean; fit?: boolean; referrers: Referrer[]; me: Me | null }>('/api/app');
+      const next = await getJson<{ enabled: boolean; referrers: Referrer[]; me: Me | null }>('/api/app');
       setState(next);
       setError(null);
       return next.me;

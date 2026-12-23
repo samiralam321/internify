@@ -4,5 +4,5 @@
     "target": "es2023", "lib": ["ES2023", "DOM", "DOM.Iterable"], "module": "nodenext", "types": ["node"],
     "allowJs": true, "checkJs": true, "strict": true, "skipLibCheck": true, "noEmit": true
   },
-  "include": ["server", "api", "dev"]
+  "include": ["server", "api", "dev", "shared"]
 }

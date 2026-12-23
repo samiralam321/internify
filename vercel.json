@@ -8,20 +8,8 @@
     }
   ],
   "functions": {
-    "api/app.js": {
+    "api/*.js": {
       "maxDuration": 30
-    },
-    "api/jobs.js": {
-      "maxDuration": 30
-    },
-    "api/logo.js": {
-      "maxDuration": 30
-    },
-    "api/push.js": {
-      "maxDuration": 30
-    },
-    "api/fit.js": {
-      "maxDuration": 60
     }
   },
   "rewrites": [
