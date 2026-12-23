@@ -1,8 +1,8 @@
-// Alerts for new roles. A phone or computer signs up with its batch and
-// nothing else: no name, no email. Each role is announced once.
+// Alerts for new roles, and reminders from a tracker. A phone or computer signs
+// up with its batch: no name, no email. Each thing is told once.
 import { createECDH, createHash, hkdfSync } from 'node:crypto';
 import * as webpush from 'web-push';
-import { fail } from './http.js';
+import { fail, text } from './http.js';
 import { limit } from './limits.js';
 import { siteUrl } from './mail.js';
 import { mapLimit } from './links.js';
@@ -113,4 +113,84 @@ export async function announce(db, jobs, now = Date.now()) {
   const ended = gone.filter((id) => id !== null);
   if (ended.length) await db.query('delete from push_subs where id = any($1::text[])', [ended]);
   return due.length;
+}
+
+/* ------------------------------------------------------------------ reminders */
+
+const MAX_REMINDERS = 120;
+const KINDS = ['closes-tomorrow', 'closes-today', 'follow-up', 'interview-tomorrow', 'interview-today'];
+
+/**
+ * Replaces the reminders of one device. The page works out the times, and the
+ * words are ours, so a sign-up can only ever send itself these few messages.
+ * @param {import('./db.js').Database} db @param {any} body @param {string} ip
+ */
+export async function saveReminders(db, body, ip) {
+  await limit(db, `remind:${createHash('sha256').update(ip).digest('hex').slice(0, 24)}`, 300, 3600);
+  const id = idOf(endpointOf(body.endpoint));
+  if (!Array.isArray(body.list) || body.list.length > MAX_REMINDERS) fail(400, 'Send a list of reminders.');
+  const from = Date.now() - 40 * 86_400_000;
+  const to = Date.now() + 400 * 86_400_000;
+  const when = (/** @type {unknown} */ v) => {
+    const t = typeof v === 'string' ? Date.parse(v) : NaN;
+    return t > from && t < to ? new Date(t).toISOString() : fail(400, 'A reminder has no usable date.');
+  };
+  const list = body.list.map((/** @type {any} */ r) => {
+    if (typeof r?.id !== 'string' || !/^[a-z0-9][\w-]{0,79}$/i.test(r.id) || !KINDS.includes(r.kind)) return fail(400, 'A reminder is not complete.');
+    return { item_id: r.id, kind: r.kind, title: text(r.title, 'Role', { max: 200 }), company: text(r.company, 'Company', { min: 0, max: 120 }), due: when(r.due), send_at: when(r.at), until: when(r.until) };
+  });
+  await db.transaction(async (tx) => {
+    const { rows } = await tx.query('select 1 from push_subs where id = $1 for update', [id]);
+    if (!rows.length) fail(409, 'Turn alerts on again to get reminders.');
+    await tx.query('delete from reminders where sub_id = $1 and not (item_id || $2 || kind) = any($3::text[])', [id, ' ', list.map((/** @type {any} */ r) => `${r.item_id} ${r.kind}`)]);
+    // One already sent stays sent, unless its date has moved.
+    await tx.query(
+      `insert into reminders (sub_id, item_id, kind, title, company, due, send_at, until)
+       select distinct on (x.item_id, x.kind) $1, x.item_id, x.kind, x.title, x.company, x.due, x.send_at, x.until
+         from jsonb_to_recordset($2::jsonb) as x(item_id text, kind text, title text, company text, due timestamptz, send_at timestamptz, until timestamptz)
+       on conflict (sub_id, item_id, kind) do update set title = excluded.title, company = excluded.company, due = excluded.due, send_at = excluded.send_at, until = excluded.until,
+         sent_at = case when reminders.send_at = excluded.send_at then reminders.sent_at end`, [id, JSON.stringify(list)]);
+  });
+}
+
+const clock = (/** @type {string | Date} */ t) => new Date(t).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+
+/** @param {{item_id: string, kind: string, title: string, company: string, due: string | Date}[]} list */
+export function reminderWords(list) {
+  const said = list.map((r) => {
+    const name = r.company ? `${r.title} at ${r.company}` : r.title;
+    const day = r.kind.endsWith('tomorrow') ? 'tomorrow' : 'today';
+    if (r.kind.startsWith('closes')) return { title: `Closes ${day}: ${r.title}`, body: r.company ? `You saved this role at ${r.company}. Apply before it goes.` : 'You saved this role. Apply before it goes.', short: `${name} closes ${day}` };
+    if (r.kind.startsWith('interview')) return { title: `Interview ${day} at ${clock(r.due)}`, body: name, short: `interview for ${name} ${day}` };
+    return { title: `Time to follow up: ${r.title}`, body: `You applied${r.company ? ` to ${r.company}` : ''} two weeks ago. A short, polite message can help.`, short: `follow up on ${name}` };
+  });
+  if (said.length === 1) return { title: said[0].title, body: said[0].body, url: `/tracker?item=${list[0].item_id}`, tag: 'tracker' };
+  const body = said.slice(0, 3).map((s) => s.short).join(', ') + (said.length > 3 ? ` and ${said.length - 3} more` : '');
+  return { title: `${said.length} things in your tracker`, body: body[0].toUpperCase() + body.slice(1), url: '/tracker', tag: 'tracker' };
+}
+
+/** Sends the reminders whose time has come, one message per device. @param {import('./db.js').Database} db @param {number} [now] */
+export async function remind(db, now = Date.now()) {
+  if (isNight(now)) return 0;
+  const at = new Date(now).toISOString();
+  // Marked as sent in the same step that picks them, so two servers never send the same one twice.
+  const { rows } = await db.query(
+    `with ready as (
+       select sub_id, item_id, kind from reminders where sent_at is null and send_at <= $1 and until > $1
+        order by send_at limit 500 for update skip locked)
+     update reminders r set sent_at = $1 from ready, push_subs s
+      where r.sub_id = ready.sub_id and r.item_id = ready.item_id and r.kind = ready.kind and s.id = r.sub_id
+     returning r.sub_id, r.item_id, r.kind, r.title, r.company, r.due, s.endpoint, s.p256dh, s.auth`, [at]);
+  /** @type {Map<string, any[]>} */
+  const byDevice = new Map();
+  for (const r of rows) byDevice.set(r.sub_id, [...(byDevice.get(r.sub_id) ?? []), r]);
+  await mapLimit([...byDevice], 10, async ([id, list]) => {
+    const order = (/** @type {any} */ r) => KINDS.indexOf(r.kind);
+    list.sort((a, b) => order(b) - order(a));
+    const status = await send(list[0], JSON.stringify(reminderWords(list)));
+    if (status === 404 || status === 410) await db.query('delete from push_subs where id = $1', [id]);
+    // The push service was busy: these go out with the next round.
+    else if (status === 0 || status === 429 || status >= 500) await db.query('update reminders set sent_at = null where sub_id = $1 and (item_id || $2 || kind) = any($3::text[])', [id, ' ', list.map((r) => `${r.item_id} ${r.kind}`)]);
+  });
+  return byDevice.size;
 }

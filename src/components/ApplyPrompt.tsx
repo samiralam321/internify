@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { track, useTracker, type Tracked } from '../lib/tracker';
+import { track, useTracker, type Item } from '../lib/tracker';
 import { onApply } from '../lib/applied';
 import { hush } from '../lib/snack';
-
-type Item = Omit<Tracked, 'stage' | 'at'>;
 
 /** After someone comes back from an application page, offer to track it in one tap. */
 export function ApplyPrompt() {

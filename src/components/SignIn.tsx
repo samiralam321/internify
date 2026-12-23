@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { act, useAction, useReferrals } from '../lib/api';
+import type { Me } from '../types/live';
 
 const PERSONAL = /@(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|icloud|proton|protonmail|rediffmail|zoho)\./i;
 
 /** Email a code, then type it in. For a work address this is also the employment check. */
-export function SignIn({ work = false }: { work?: boolean }) {
+export function SignIn({ work = false, hint, onDone }: { work?: boolean; hint?: string; onDone?: (me: Me) => Promise<unknown> }) {
   const { reload } = useReferrals();
   const { busy, error, run, setError } = useAction();
   const [email, setEmail] = useState('');
@@ -24,7 +25,7 @@ export function SignIn({ work = false }: { work?: boolean }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!sent) void send();
-    else void run(async () => { await act('login.finish', { email, code }); await reload(); });
+    else void run(async () => { await act('login.finish', { email, code }); const me = await reload(); if (me) await onDone?.(me); });
   };
 
   return (
@@ -33,7 +34,7 @@ export function SignIn({ work = false }: { work?: boolean }) {
         <div className="field">
           <label htmlFor="email">{work ? 'Your company email' : 'Your email'}</label>
           <input id="email" className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={work ? 'you@company.com' : 'you@example.com'} />
-          <span className="hint">{work ? 'We send a 6-digit code there. Opening it proves you work at the company. The address is never shown to anyone.' : 'We send a 6-digit code. There is no password. Employees see this address only if they agree to refer you.'}</span>
+          <span className="hint">{work ? 'We send a 6-digit code there. Opening it proves you work at the company. The address is never shown to anyone.' : hint ?? 'We send a 6-digit code. There is no password. Employees see this address only if they agree to refer you.'}</span>
         </div>
       ) : (
         <div className="field">

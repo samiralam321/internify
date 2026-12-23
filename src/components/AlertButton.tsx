@@ -16,9 +16,9 @@ export function AlertIcon() {
   if (state === 'install' || state === 'blocked') return <Link to="/app" className="onband square" aria-label={state === 'blocked' ? 'Alerts are blocked. See how to allow them' : 'Get alerts'}><Bell size={18} aria-hidden="true" /></Link>;
   const on = state === 'on';
   const flip = () => run(async () => {
-    try { await (on ? turnOff() : turnOn(batch)); say(on ? 'Alerts are off' : 'Alerts are on for new roles'); } catch (err) { say(err instanceof Error ? err.message : 'That did not work. Try again.'); }
+    try { await (on ? turnOff() : turnOn(batch)); say(on ? 'Alerts are off' : 'Alerts are on for new roles and your tracker'); } catch (err) { say(err instanceof Error ? err.message : 'That did not work. Try again.'); }
   });
-  return <button type="button" className={`onband square${on ? ' lit' : ''}`} aria-pressed={on} aria-label="Alerts for new roles" disabled={busy} onClick={() => void flip()}>{on ? <BellRing size={18} aria-hidden="true" /> : <Bell size={18} aria-hidden="true" />}</button>;
+  return <button type="button" className={`onband square${on ? ' lit' : ''}`} aria-pressed={on} aria-label="Alerts for new roles and your tracker" disabled={busy} onClick={() => void flip()}>{on ? <BellRing size={18} aria-hidden="true" /> : <Bell size={18} aria-hidden="true" />}</button>;
 }
 
 /** Turns alerts for new roles on or off, or says what is stopping them. */

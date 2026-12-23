@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Badge } from '../components/Badge';
 import { SignIn } from '../components/SignIn';
 import { act, useAction, useReferrals } from '../lib/api';
+import { signOut } from '../lib/backup';
 import { ago, closes, plural, useNow } from '../lib/format';
 import { Link } from '../lib/router';
 import type { InboxRequest, Me } from '../types/live';
@@ -105,7 +106,7 @@ function Account({ me }: { me: Me }) {
     <div className="stack" style={{ gap: '0.625rem' }}>
       <p className="muted">Signed in as {me.email}</p>
       {error && <p className="note bad" role="alert">{error}</p>}
-      <div className="actions"><button type="button" className="btn small" disabled={busy} onClick={() => void run(async () => { await act('logout'); await reload(); })}>Sign out</button>{me.admin && <Link className="textlink" to="/review">Review queue</Link>}</div>
+      <div className="actions"><button type="button" className="btn small" disabled={busy} onClick={() => void run(async () => { await signOut(); await reload(); })}>Sign out</button>{me.admin && <Link className="textlink" to="/review">Review queue</Link>}</div>
     </div>
   );
 }

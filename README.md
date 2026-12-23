@@ -11,7 +11,7 @@ Live internships, fresher jobs and challenges for your graduation batch, plus an
 - **Closed jobs leave by themselves.** See below.
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
 - **Referrals in three steps.** See below.
-- **Tracker.** Saved, applied, interview, offer. A phone shows one stage at a time, a wide screen shows four lanes you can drag between. Each role offers its next step, and moving or removing one can be undone. Kept in the visitor's browser.
+- **Tracker.** Saved, applied, interview, offer. A phone shows one stage at a time, a wide screen shows four lanes you can drag between. Each role offers its next step, and moving or removing one can be undone. Kept in the visitor's browser, with an optional backup. See below.
 - **Yearly programs.** 47 curated programs with official links.
 
 ## How asking for a referral works
@@ -55,7 +55,15 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 - Android paints its bottom button bar with `theme_color` from `public/manifest.webmanifest`. It is one fixed colour, so it matches the white tab bar. The top bar follows the batch through the `theme-color` tag. An installed app picks up a new manifest only when Chrome updates it, or when it is installed again.
 - `src/lib/motion.ts` has the page fade and the touch ripple (which shows only on a real press, never on the bottom tabs), `openTab` in `src/lib/router.tsx` makes each tab remember its place, and `PullToRefresh.tsx` and `Snackbar.tsx` do what their names say.
 
+## The tracker's backup and reminders
+
+- The backup is off until someone turns it on. `server/merge.js` joins two copies and is used by the page and the server: the newest change to each role wins, and removed roles are remembered for 180 days so an old copy cannot bring them back. `server/tracker.js` rebuilds every item field by field before storing it.
+- "Not selected" is the field `ended`, not a fifth stage, so an older open page can still read the list.
+- Reminders need alerts, not an account. `src/lib/reminders.ts` works out the times on the device, `remind` in `server/push.js` writes the words and sends them.
+
 ## Updates and alerts
+
+- A daily Vercel cron (10:00 in India) opens the feed too, so morning reminders go out even when GitHub is late.
 
 - `.github/workflows/check-roles.yml` opens the feed about every 5 minutes, so alerts go out when nobody is on the site. GitHub can run it late, and pauses it after 60 days without a commit.
 - `server/push.js` sends alerts: one message per device at most every 30 minutes, none from 22:00 to 08:00 India time. Only the live site sends them, never a preview.
