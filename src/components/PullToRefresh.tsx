@@ -19,6 +19,7 @@ export function PullToRefresh({ onRefresh, busy }: { onRefresh: () => Promise<un
       el.style.translate = `-50% ${px}px`;
       el.style.setProperty('--turn', `${Math.min(px / FAR, 1.4) * 270}deg`);
       el.classList.toggle('ready', px >= FAR);
+      el.classList.toggle('out', px > 0);
     };
     const start = (e: TouchEvent) => {
       const free = window.scrollY <= 0 && e.touches.length === 1 && !latest.current.busy && !document.querySelector('dialog[open]');
