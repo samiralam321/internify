@@ -145,6 +145,40 @@ test('reads a job page only on its own https site', async () => {
   assert.equal(await jobText({ ...role, applyUrl: 'http://careers.acme.com/1' }, page(`<main>${JOB}</main>`)), null);
 });
 
+test('reads open job sites and known new addresses, and never opens LinkedIn', async () => {
+  const seen = [];
+  const html = `<main>${JOB}</main>`;
+  const net = (map) => async (url) => { seen.push(url); const hit = map[url]; return typeof hit === 'string' ? new Response(hit, { headers: { 'content-type': hit.startsWith('{') ? 'application/json' : 'text/html' } }) : hit ? new Response(null, { status: 302, headers: { location: hit.to } }) : new Response(null, { status: 404 }); };
+  const text = (applyUrl, map, more = {}) => { forgetJobTexts(); seen.length = 0; return jobText({ ...role, applyUrl, ...more }, net(map)); };
+  assert.match(await text('https://jobs.deel.com/a/1', { 'https://jobs.deel.com/a/1': html }, { official: false }), /REST APIs/);
+  assert.match(await text('https://redirect.viglink.com/?u=https%3A%2F%2Fjobs.deel.com%2Fa%2F1&key=x', { 'https://jobs.deel.com/a/1': html }, { official: false }), /REST APIs/);
+  assert.match(await text('https://www.amazon.jobs/en/jobs/1', { 'https://www.amazon.jobs/en/jobs/1': { to: 'https://atoz.amazon/en-us/jobs/job/1' }, 'https://atoz.amazon/en-us/jobs/job/1': html }), /REST APIs/);
+  assert.equal(await text('https://redirect.viglink.com/?u=https%3A%2F%2F169.254.169.254%2Flatest', {}, { official: false }), null);
+  assert.equal(await text('https://unknown.example/1', {}, { official: false }), null);
+  for (const url of ['https://www.linkedin.com/jobs/view/1', 'https://in.linkedin.com/jobs/view/1', 'https://redirect.viglink.com/?u=https%3A%2F%2Fwww.linkedin.com%2Fjobs%2Fview%2F1'])
+    for (const official of [true, false]) { assert.equal(await text(url, {}, { official }), null); assert.deepEqual(seen, [], url); }
+  const oracle = JSON.stringify({ items: [{ ExternalDescriptionStr: `<p>${JOB}</p>`, ExternalQualificationsStr: null }] });
+  assert.match(await text('https://abc.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/26017301', { 'https://abc.fa.us2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%2226017301%22,siteNumber=CX_1': oracle }), /REST APIs/);
+  assert.match(await text('https://unstop.com/jobs/sde-acme-1772721?lb=x', { 'https://unstop.com/api/public/competition/1772721': JSON.stringify({ data: { competition: { details: JOB } } }) }, { official: false }), /REST APIs/);
+});
+
+test('a LinkedIn job is read from the employer’s own list when it is there once', async () => {
+  const lever = (...titles) => async (url) => (url.startsWith('https://api.lever.co/v0/postings/paytm') ? Response.json(titles.map((t, i) => ({ id: String(i), text: t, hostedUrl: 'https://jobs.lever.co/paytm/1', createdAt: 1, descriptionPlain: JOB, categories: {} }))) : new Response(null, { status: 404 }));
+  const job = { ...role, title: 'Backend  Intern', companySlug: 'paytm', applyUrl: 'https://www.linkedin.com/jobs/view/1', official: false };
+  assert.match(await jobText(job, lever('Backend Intern', 'HR Intern')), /REST APIs/);
+  forgetJobTexts();
+  assert.equal(await jobText(job, lever('Backend Intern', 'Backend Intern')), null, 'two with one name');
+  assert.equal(await jobText(job, lever('HR Intern')), null);
+});
+
+test('finds a description that the page keeps in its scripts', () => {
+  const posting = JSON.stringify({ '@type': 'JobPosting', description: `<p>${JOB}</p>` });
+  assert.match(pageText(`<script>self.__next_f.push(${JSON.stringify([1, posting])})</script><p>Menu</p>`), /^About Acme/);
+  const data = JSON.stringify({ loaderData: { jobDetails: { jobsData: { jobSummary: JOB, minimumQualifications: 'Knows Rust' } } } });
+  assert.match(pageText(`<script>window.__staticRouterHydrationData = JSON.parse(${JSON.stringify(data)});</script>`), /REST APIs[\s\S]*Minimum qualifications\nKnows Rust/);
+  assert.equal(pageText('<script>self.__next_f.push([1,"JobPosting {"])</script><main>Short</main>'), 'Short');
+});
+
 test('finds the description and the hiring system', () => {
   const ld = `<script type="application/ld+json">${JSON.stringify({ '@graph': [{ '@type': 'JobPosting', description: `<p>${JOB}</p>` }] })}</script><p>Cookies</p>`;
   assert.match(pageText(ld), /^About Acme/);

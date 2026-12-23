@@ -66,6 +66,7 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 
 - `shared/fit.js` holds the rules: a list of skills, what a job page requires or only prefers, "any one of" lists, and its batch, CGPA and experience rules. This part needs no AI service, key or limit.
 - The server (`GET /api/fit?id=`) turns the job page into short facts and lets every visitor share that answer. `server/jobtext.js` finds the page from the role's id: the employer's hiring system first, then the job's own page. When a site does not allow it, the student pastes the text, which stays on the device too.
+- Some job sites that publish every opening in full are read too (`OPEN_SITES`). LinkedIn forbids automated reading, so `server/jobtext.js` never opens it: it looks for the same role in the employer's own list, and otherwise the student copies the description and taps Paste and compare.
 - The comparison runs in the browser (`src/components/FitCheck.tsx`). The resume is not sent for it.
 - `server/ai.js` is the deeper check. It is off, and its button hidden, until `GROQ_API_KEY` is set. It asks GPT-OSS 120B on Groq, then Qwen 3.8 27B and GPT-OSS 20B when one is busy or used up. The free plan has no card, so it stops at its limits instead of billing.
 - It sends the resume only when a signed-in student asks, without emails, phone numbers and links, and neither stores nor logs it. A quote that is not in the resume is dropped, and the fixed rules decide batch, CGPA and degree.
