@@ -426,7 +426,7 @@ blockquote { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--wa
   .hero h1 { font-size: clamp(1.5rem, 7.4vw, 1.875rem); line-height: 1.04; }
   .hero .lead { grid-column: 1 / -1; margin-top: 0.5rem; font-size: 0.9375rem; }
   .hero .lead span { display: none; }
-  .picker { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr)); margin-top: 0.875rem; }
+  .picker { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 0.875rem; }
   .picker legend { float: left; grid-column: 1 / -1; margin-bottom: 0.125rem; font-size: 0.9375rem; }
   .picker span { min-width: 0; padding-inline: 0; font-size: 1.0625rem; }
   /* Search first, then one quiet line about how fresh the list is. */
