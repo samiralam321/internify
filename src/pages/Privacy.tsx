@@ -6,7 +6,7 @@ import { forgetBackup, signOut } from '../lib/backup';
 import { forgetResume, useResume } from '../lib/resume';
 
 export default function Privacy() {
-  const { me, reload } = useReferrals();
+  const { me, ai, reload } = useReferrals();
   const resumeKept = useResume() !== null;
   const { busy, error, run } = useAction();
   const [sure, setSure] = useState(false);
@@ -26,7 +26,8 @@ export default function Privacy() {
         <h2>If you back up your tracker</h2>
         <p>We store your email and the roles in your tracker: title, company, link, stage and dates. Nobody else can see them. You can delete the copy on the Tracker page at any time. Signing out also clears the tracker from that device, and it returns when you sign in.</p>
         <h2>If you check your fit for a role</h2>
-        <p>Your resume stays on this device. The PDF is read here, and the comparison with the job runs here too. We never receive the file, its text or the result. It stays until you remove it or sign out.</p>
+        <p>Your resume stays on this device. The PDF is read here, and the comparison with the job runs here too. It stays until you remove it or sign out.</p>
+        {ai && <p>If you press “Send and check”, your resume text and the job go through our server to Groq, a free AI service in the United States. Emails, phone numbers and links are taken out first, but your name is not, if it is in the text. We do not store the text or the answer, only how many checks you made that day. Groq does not train on it and does not keep it by default. It may log it for up to 30 days to fix errors or stop misuse.</p>}
         {resumeKept && <div><button type="button" className="btn" onClick={forgetResume}>Remove my resume from this device</button></div>}
         <h2>If you ask for a referral</h2>
         <p>Your name, college, resume link, notes and the people you asked stay on this device. When you send a note from your own email or LinkedIn, we never see it. If you use a shared computer, clear them when you are done.</p>

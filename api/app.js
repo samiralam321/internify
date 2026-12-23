@@ -1,3 +1,4 @@
+import { aiIsOn } from '../server/ai.js';
 import { cookie, currentUser, endAllSessions, endSession, finishLogin, hasSecret, readCookie, startLogin } from '../server/auth.js';
 import { database, hasDatabase } from '../server/db.js';
 import { checkPost, fail, guarded, ipOf, readBody, reply } from '../server/http.js';
@@ -20,7 +21,7 @@ export function GET(/** @type {Request} */ req) {
     const user = await currentUser(db, req);
     if (op === 'review') return reply({ queue: await referrals.reviewQueue(db, user ?? fail(401, 'Sign in first.')) });
     const [referrers, me] = await Promise.all([referrals.listReferrers(db), user ? Promise.all([referrals.getMe(db, user), hasBackup(db, user)]).then(([mine, backup]) => ({ ...mine, backup })) : null]);
-    return reply({ enabled: true, referrers, me });
+    return reply({ enabled: true, ai: aiIsOn(), referrers, me });
   });
 }
 

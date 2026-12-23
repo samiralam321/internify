@@ -222,6 +222,9 @@ main { position: relative; overflow-x: clip; }
 .fitcheck .note.bad { color: var(--bad); }
 .fitcheck .pick { cursor: pointer; }
 .fitcheck .pick:focus-within { outline: 2px solid var(--link); outline-offset: 2px; }
+.askai { display: grid; gap: 0.75rem; }
+.askai > p { font-size: 0.9375rem; color: var(--ink-2); }
+.askai > p:empty { display: none; }
 .fitresult { display: grid; gap: 0.75rem; justify-items: start; }
 .fitresult .verdict { font-size: 1.25rem; font-weight: 750; line-height: 1.2; color: var(--ink); }
 .fitresult .verdict.strong { color: var(--link); }
