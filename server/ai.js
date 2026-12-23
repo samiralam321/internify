@@ -6,12 +6,12 @@ import { fail, text } from './http.js';
 import { findRole, jobText } from './jobtext.js';
 import { limit } from './limits.js';
 
-/** The best model first. Each has its own free allowance, so the second helps when the first is used up. */
-const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+/** The best model first. Each has its own free allowance, so the next one helps when one is used up. Qwen thinks at length, so it gets less effort to finish inside the limit. */
+const MODELS = [['openai/gpt-oss-120b', 'medium'], ['qwen/qwen3.8-27b', 'low'], ['openai/gpt-oss-20b', 'medium']];
 const whole = (/** @type {string | undefined} */ v, /** @type {number} */ other) => (/^\d{1,5}$/.test(v ?? '') ? Number(v) : other);
-/** Checks a day for one student, and for everyone together. Groq's free plan allows 100 a day for each model. */
-const perStudent = () => whole(process.env.AI_PER_STUDENT, 3);
-const perDay = () => whole(process.env.AI_PER_DAY, 180);
+/** Checks a day for one student, and for everyone together. Groq's free plan allows 100 requests and 200,000 tokens a day for each model, which is about 35 to 50 checks. */
+const perStudent = () => whole(process.env.AI_PER_STUDENT, 10);
+const perDay = () => whole(process.env.AI_PER_DAY, 150);
 export const aiIsOn = () => Boolean(process.env.GROQ_API_KEY) && perStudent() > 0 && perDay() > 0;
 /* Together with the rules below, this stays under the 8,000 tokens a minute of the free plan. */
 const MAX_PART = 6000;
@@ -105,25 +105,28 @@ async function take(db, key, max) {
 const giveBack = (/** @type {import('./db.js').Tx} */ db, /** @type {string} */ key) =>
   db.query(`update rate_limits set n = greatest(n - 1, 0) where key = $1 and window_start = ${TODAY}`, [key]);
 
-/** Asks each model in turn until one gives a usable answer. @param {string} resume @param {string} job @param {typeof fetch} fetcher @returns {Promise<any>} */
+/** Asks each model in turn until one gives a usable answer. @param {string} resume @param {string} job @param {typeof fetch} fetcher @returns {Promise<{answer?: any, wait: number}>} The answer, or how many seconds until a model is free again when all are used up. */
 async function ask(resume, job, fetcher) {
-  for (const model of MODELS) {
+  /** @type {number[]} */
+  const waits = [];
+  for (const [model, effort] of MODELS) {
     try {
       const res = await fetcher(process.env.GROQ_URL || 'https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { authorization: `Bearer ${process.env.GROQ_API_KEY?.trim()}`, 'content-type': 'application/json' },
         body: JSON.stringify({
-          model, temperature: 0.2, max_completion_tokens: MAX_ANSWER, reasoning_effort: 'medium', include_reasoning: false,
+          model, temperature: 0.2, max_completion_tokens: MAX_ANSWER, reasoning_effort: effort, include_reasoning: false,
           response_format: { type: 'json_schema', json_schema: { name: 'fit', strict: true, schema: SCHEMA } },
           messages: [{ role: 'system', content: RULES }, { role: 'user', content: `<resume>\n${resume}\n</resume>\n\n<job>\n${job}\n</job>\n\nHow well does this resume fit this job?` }],
         }),
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(15_000),
       });
       // Statuses and counts only: never the key, the resume or the answer.
       if (!res.ok) {
         await res.body?.cancel();
         console.error('ai check:', model, res.status);
-        if (res.status === 401 || res.status === 403) break; // the key is wrong, so the other model will not help
+        if (res.status === 401) break; // the key is wrong, so another model will not help
+        if (res.status === 429) waits.push(Number(res.headers.get('retry-after')) || 0);
         continue;
       }
       const body = await res.json();
@@ -131,10 +134,10 @@ async function ask(resume, job, fetcher) {
       console.log('ai check:', model, choice?.finish_reason, body?.usage?.prompt_tokens, body?.usage?.completion_tokens);
       if (choice?.finish_reason !== 'stop') continue;
       const answer = JSON.parse(choice.message.content);
-      if (answer?.readable === false || checked(answer, resume)) return answer;
+      if (answer?.readable === false || checked(answer, resume)) return { answer, wait: 0 };
     } catch (err) { console.error('ai check:', model, err instanceof Error ? err.name : 'failed'); }
   }
-  return null;
+  return { wait: waits.length === MODELS.length ? Math.min(...waits) : 0 };
 }
 
 /**
@@ -162,12 +165,13 @@ export async function aiFit(db, user, body, ip, fetcher = fetch) {
     await giveBack(db, mine);
     fail(429, 'All free AI checks for today are used. They come back at midnight.');
   }
-  const answer = await ask(resume, job, fetcher);
+  const { answer, wait } = await ask(resume, job, fetcher);
   const fit = checked(answer, resume);
   if (!fit || answer.readable === false) {
     // Nothing was answered, so it costs the student nothing.
     await giveBack(db, mine);
     if (answer?.readable === false) return pasted ? fail(422, 'We could not read a job and a resume in that text. Check both and try again.') : { need: 'job' };
+    if (wait > 600) fail(429, 'The free AI checks are used up for now. Try again in a few hours. This try was not counted.');
     return fail(503, 'The free AI is busy. Try again in a minute. This try was not counted.');
   }
   // Batch, CGPA and degree are facts, so the fixed rules decide them and not the model.
