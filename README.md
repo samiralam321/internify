@@ -11,7 +11,7 @@ Live internships, fresher jobs and challenges for your graduation batch, plus an
 - **Closed jobs leave by themselves.** See below.
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
 - **Referrals in three steps.** See below.
-- **Tracker.** Saved, applied, interview, offer. Kept in the visitor's browser.
+- **Tracker.** Saved, applied, interview, offer. A phone shows one stage at a time, a wide screen shows four lanes you can drag between. Each role offers its next step, and moving or removing one can be undone. Kept in the visitor's browser.
 - **Yearly programs.** 47 curated programs with official links.
 
 ## How asking for a referral works

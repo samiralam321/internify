@@ -335,13 +335,63 @@ html:has(.sheetbox[open]) { overflow: hidden; }
 .state.expired, .state.withdrawn, .state.declined { color: var(--ink-2); }
 blockquote { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--wash); overflow-wrap: anywhere; white-space: pre-line; }
 
-.board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
-.board h2 { font-size: 1.25rem; padding-bottom: 0.625rem; border-bottom: 3px solid var(--ink); display: flex; justify-content: space-between; }
-.board li { padding-block: 1rem; border-bottom: 1px solid var(--line); display: grid; gap: 0.625rem; }
-.board .who { display: flex; gap: 0.75rem; align-items: center; }
-.board .who .mark { flex: none; }
-.board .title { font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
-.board .input { min-height: 2.5rem; padding-block: 0.25rem; font-size: 0.875rem; }
+/* Tracker. A phone shows one stage at a time, a wide screen shows all four as lanes. */
+.trackhead .stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 40rem; }
+.stages span { height: auto; min-width: 0; padding: 0.5rem 0.125rem 0.4375rem; gap: 0.0625rem; font-family: inherit; font-stretch: normal; font-weight: 600; font-size: 0.875rem; line-height: 1.3; }
+.stages b { font-family: var(--display); font-weight: 800; font-size: 1.375rem; line-height: 1.1; }
+.trackpage .empty { padding-block: 1.5rem 2rem; }
+.trackpage .empty h2, .firststeps h2 { font-size: 1.375rem; }
+.tracked { position: relative; display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: 0 0.875rem; padding-block: 1rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+.tracked .name { font-weight: 700; font-size: 1.0625rem; line-height: 1.3; text-align: left; overflow-wrap: anywhere; }
+.tracked .what p { font-size: 0.9375rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.tracked .go { align-self: center; color: var(--line-strong); }
+.tracked .next { grid-column: 2 / -1; margin-top: 0.625rem; }
+.when, .soon { display: flex; flex-wrap: wrap; gap: 0 0.625rem; }
+.when b { color: var(--ink); font-weight: 650; }
+.tracked .what .soon, .roledetail .soon { color: var(--bad); font-weight: 650; }
+.kept { margin-top: 1.5rem; font-size: 0.9375rem; color: var(--ink-2); }
+.lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.875rem; align-items: stretch; }
+.lanes > section { padding: 0.75rem; min-height: 24rem; border-radius: 1.25rem; border: 1.5px solid transparent; background: color-mix(in oklab, var(--ink) 4%, var(--paper)); transition: border-color 0.16s, background-color 0.16s; }
+.lanes > .over { border-color: var(--ink); background: var(--wash); }
+.lanes h2 { display: flex; justify-content: space-between; padding: 0.375rem 0.5rem 0.875rem; font-size: 1.1875rem; }
+.lanes ul { display: grid; gap: 0.625rem; }
+.lanes .hint { padding: 0 0.5rem; font-size: 0.9375rem; color: var(--ink-2); }
+.lanes .tracked { padding: 0.875rem; border: 1px solid var(--line); border-radius: 0.875rem; background: var(--raised); transition: border-color 0.16s, box-shadow 0.16s; }
+.lanes .tracked:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
+.lanes .tracked .name { font-size: 1rem; }
+.lanes .go { display: none; }
+.lanes .what { grid-column: 2 / -1; }
+.lanes .ready .tracked { cursor: grabbing; }
+/* The four stages as stops on one line, filled up to where it stands. */
+.stageline { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 0; }
+.stageline legend { margin-bottom: 0.75rem; font-weight: 650; }
+.stageline label { position: relative; display: grid; justify-items: center; padding-block: 0.25rem 0.375rem; font-size: 0.875rem; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.stageline label::before { content: ''; position: absolute; top: 1.0625rem; left: -50%; width: 100%; height: 3px; background: var(--line); transition: background-color 0.2s; }
+.stageline label:first-of-type::before { display: none; }
+.stageline input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.stageline span { display: grid; justify-items: center; gap: 0.375rem; }
+.stageline span::before { content: ''; z-index: 1; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 3px solid var(--line-strong); background: var(--raised); transition: border-width 0.2s var(--ease), border-color 0.2s, background-color 0.2s; }
+.stageline .done::before { background: var(--link); }
+.stageline .done span::before { border-color: var(--link); background: var(--link); }
+.stageline input:checked + span { color: var(--ink); }
+.stageline input:checked + span::before { border-width: 0.4375rem; background: var(--raised); }
+.stageline input:focus-visible + span::before { outline: 3px solid var(--ink); outline-offset: 3px; }
+.firststeps { display: grid; gap: 1.75rem; }
+.firststeps ol { display: grid; }
+.firststeps li { position: relative; padding: 0 0 1.375rem 2.5rem; }
+.firststeps li::before { content: ''; position: absolute; left: 0; top: 0.125rem; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 3px solid var(--link); background: var(--paper); }
+.firststeps li:first-child::before { background: var(--link); }
+.firststeps li:not(:last-child)::after { content: ''; position: absolute; left: 0.53125rem; top: 1.375rem; bottom: -0.125rem; width: 3px; background: var(--line); }
+.firststeps li b { font-size: 1.0625rem; }
+.firststeps li p { color: var(--ink-2); }
+@media (min-width: 62rem) {
+  /* Beside a mouse the panel opens in the middle, not from the bottom edge. */
+  main:has(.trackpage) .sheetbox { inset: 0; margin: auto; max-width: 32rem; height: fit-content; border-radius: 1.5rem; }
+  main:has(.trackpage) .grab { justify-items: end; height: 3rem; padding: 0.5rem 0.75rem 0; cursor: default; touch-action: auto; }
+  main:has(.trackpage) .grab::before { display: none; }
+  main:has(.trackpage) .grab .sr { position: static; width: auto; height: auto; padding: 0.25rem 0.5rem; border-radius: 0.5rem; clip-path: none; font-size: 0.9375rem; font-weight: 600; color: var(--ink-2); }
+  main:has(.trackpage) .grab .sr:hover { color: var(--ink); }
+}
 
 .group { padding-block: 1.5rem; border-top: 1px solid var(--line); display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 1.5rem; }
 .group > header { display: flex; gap: 0.75rem; align-items: center; align-self: start; }
@@ -388,7 +438,6 @@ blockquote { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--wa
 
 @media (max-width: 62rem) {
   .split, .referband .wrap, .compose { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
-  .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .group { grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 }
 @media (max-width: 46rem) {
@@ -423,7 +472,10 @@ blockquote { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--wa
   .hero .lead span { display: none; }
   .picker { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 0.875rem; }
   .picker legend { float: left; grid-column: 1 / -1; margin-bottom: 0.125rem; font-size: 0.9375rem; }
-  .picker span { min-width: 0; padding-inline: 0; font-size: 1.0625rem; }
+  .picker:not(.stages) span { min-width: 0; padding-inline: 0; font-size: 1.0625rem; }
+  .trackpage.page { padding-top: 0.375rem; }
+  .firststeps.page { gap: 1.25rem; padding-top: 1.25rem; }
+  .firststeps li { padding-bottom: 1rem; }
   /* Search first, then one quiet line about how fresh the list is. */
   .sheet { display: flex; flex-direction: column; padding-top: 0; }
   .tools { order: -1; top: calc(3.5rem + env(safe-area-inset-top)); margin-top: 0; padding-block: 0.75rem 0.625rem; transition: translate 0.24s var(--ease); }
@@ -449,7 +501,7 @@ blockquote { padding: 0.75rem 1rem; border-radius: 0.75rem; background: var(--wa
   .snackspot { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
   .tools .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding-inline: 1rem; width: calc(100% + 2rem); scrollbar-width: none; }
   .fresh { top: 4.75rem; }
-  .board, .foot .wrap { grid-template-columns: minmax(0, 1fr); }
+  .foot .wrap { grid-template-columns: minmax(0, 1fr); }
   .prog { scroll-margin-top: 13rem; }
 .prog > button { grid-template-columns: minmax(0, 1fr) auto; }
   .prog > button .state { grid-row: 2; grid-column: 1; }

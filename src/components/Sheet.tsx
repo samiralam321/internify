@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 /** A panel that rises from the bottom of a phone. Drag it down, tap outside, or press Back to close it. */
 export function Sheet({ labelledBy, onClose, children }: { labelledBy: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ y: number; at: number } | null>(null);
-  useEffect(() => {
+  // Before the panel leaves the page, so closing it returns the focus to what opened it.
+  useLayoutEffect(() => {
     const box = ref.current;
     if (box && !box.open) box.showModal();
     return () => box?.close();
@@ -27,7 +28,7 @@ export function Sheet({ labelledBy, onClose, children }: { labelledBy: string; o
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="grab"
-        onPointerDown={(e) => { drag.current = { y: e.clientY, at: performance.now() }; e.currentTarget.setPointerCapture(e.pointerId); ref.current?.classList.add('dragging'); }}
+        onPointerDown={(e) => { if (e.target instanceof HTMLButtonElement) return; drag.current = { y: e.clientY, at: performance.now() }; e.currentTarget.setPointerCapture(e.pointerId); ref.current?.classList.add('dragging'); }}
         onPointerMove={(e) => move(e.clientY)} onPointerUp={(e) => end(e.clientY)} onPointerCancel={() => end(0)}>
         <button type="button" className="sr" onClick={onClose}>Close</button>
       </div>

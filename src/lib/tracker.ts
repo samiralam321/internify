@@ -27,6 +27,8 @@ export const useTracker = store.use;
 export function track(item: Omit<Tracked, 'stage' | 'at'>, stage: Stage) {
   store.set({ ...store.get(), [item.id]: { ...item, stage, at: new Date().toISOString() } });
 }
+/** Puts an item back exactly as it was. */
+export const put = (item: Tracked) => store.set({ ...store.get(), [item.id]: item });
 export function untrack(id: string) {
   const { [id]: _gone, ...rest } = store.get();
   store.set(rest);
