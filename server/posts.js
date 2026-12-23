@@ -163,7 +163,7 @@ export function parseBatches(text) {
   return { years, all: years.length === 0 && /\b(all|any|open)\b/i.test(text) };
 }
 
-function kindOf(/** @type {string} */ title, /** @type {string} */ pay, /** @type {boolean} */ isChallenge) {
+export function kindOf(/** @type {string} */ title, /** @type {string} */ pay, /** @type {boolean} */ isChallenge) {
   if (isChallenge || CONTEST.test(title)) return 'challenge';
   if (/\b(intern|interns|internship|apprentice|apprenticeship|trainee|student researcher|summer analyst)\b/i.test(title)) return 'internship';
   if (/\/\s*(hour|hr)\b|per hour/i.test(pay)) return 'contract';

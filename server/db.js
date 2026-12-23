@@ -8,7 +8,7 @@ import pg from 'pg';
  */
 
 /** Raise this whenever SCHEMA changes. Changes must keep working with the version already live. */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const SCHEMA = `
 create table if not exists schema_version (version int primary key, applied_at timestamptz not null default now());
 create table if not exists users (
@@ -138,6 +138,18 @@ create table if not exists push_subs (
   updated_at timestamptz not null default now()
 );
 create index if not exists push_subs_told on push_subs (told_at);
+-- Version 4: roles read from employers' own lists, and whether each opening still exists.
+create table if not exists boards (
+  key text primary key,
+  body jsonb,
+  read_at timestamptz,
+  tried_at timestamptz not null default 'epoch'
+);
+create table if not exists openings (
+  id text primary key,
+  closed int not null default 0,
+  checked_at timestamptz not null default 'epoch'
+);
 insert into schema_version (version) values (${SCHEMA_VERSION}) on conflict do nothing;
 `;
 
@@ -201,6 +213,7 @@ export async function tidy(db) {
   await db.query('delete from sessions where expires_at < now()');
   await db.query("delete from requests where status <> 'referred' and updated_at < now() - interval '180 days'");
   await db.query("delete from seen_roles where first_seen < now() - interval '120 days'");
+  await db.query("delete from openings where checked_at < now() - interval '30 days'");
   // An app that has not been opened for four months stops getting alerts.
   await db.query("delete from push_subs where updated_at < now() - interval '120 days'");
   // A finished referral stays in the count, without the student's details.

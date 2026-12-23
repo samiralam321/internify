@@ -7,6 +7,8 @@ Live internships, fresher jobs and challenges for your graduation batch, plus fr
 - **Live roles.** Reads public job posts, turns each post into a structured role, follows short links to show where Apply really goes, merges reposts and drops anything expired or older than 45 days. Open pages check again every 45 seconds.
 - **Real logos.** Each company's own logo, or its initials when we cannot be sure which company it is. See below.
 - **An app.** Installs from the browser on Android, iPhone, Windows and Mac, opens without a network, and can send an alert when a role for your batch appears.
+- **Straight from employers.** Reads the public job lists of about 100 companies and keeps the internships and fresher roles in India.
+- **Closed jobs leave by themselves.** See below.
 - **Your batch.** Pick a graduation year and only roles that year can apply to are listed.
 - **Verified referrals.** See the rules below.
 - **Tracker.** Saved, applied, interview, offer. Kept in the visitor's browser.
@@ -28,6 +30,13 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 
 - `public/logos/c/` holds logos checked by eye, listed in `server/tiles.js`. To add one, put a square svg or webp there and add its name to the list.
 - For any other company, `server/logos.js` looks for the icon of its official site and saves it in the database. It shows nothing when the name is doubtful, because a wrong logo is worse than initials.
+
+## Where jobs come from, and when they leave
+
+- `server/feed.js` reads public channel posts. An edited post changes the role, a post marked "Closed" removes it.
+- `server/boards.js` reads employers' own lists through the public APIs of Greenhouse, Lever, Ashby and SmartRecruiters, each about every 15 minutes. To add a company, add a line there. A role the company removes leaves the site at the next read.
+- `server/openings.js` opens each job's own page about every 3 hours. Two "gone" answers in a row hide the role. A site that refuses to answer changes nothing, and some sites show closed jobs as open, so a few can stay until they are 45 days old.
+- LinkedIn is linked, not copied. Its rules forbid automated reading (see its `robots.txt`), so `LinkedInRow.tsx` opens its own Easy Apply search.
 
 ## Updates and alerts
 

@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { compact } from './companies.js';
 import { ANYONE_CAN_PUBLISH, ATS } from './posts.js';
+import { SITES } from './boards.js';
 import { tileFor } from './tiles.js';
 
 const MAX_BYTES = 200_000;
@@ -104,7 +105,9 @@ async function fromName(/** @type {string} */ company, /** @type {typeof fetch} 
 /** @param {Role} role @param {typeof fetch} fetcher @returns {Promise<Picture | null>} */
 export async function findLogo(role, fetcher = fetch) {
   const own = role.official && !ATS.test(role.applyHost);
+  const known = SITES.get(role.companySlug ?? '');
   const tries = [
+    () => (known ? iconOf(known, fetcher) : null),
     () => (own ? iconOf(siteOf(role.applyHost), fetcher) : null),
     () => fromHiringPage(role, fetcher),
     () => (role.company ? fromName(role.company, fetcher) : null),

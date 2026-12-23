@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { MAX_AGE_DAYS as LISTED_DAYS } from './boards.js';
 import { mapLimit, resolveLink } from './links.js';
 import { curate, extractPosts, labelDestination, linkKey, parsePost } from './posts.js';
 
@@ -84,7 +85,7 @@ function withoutShareTags(/** @type {string} */ href) {
  * @param {Job} job @param {string[]} names @returns {PublicJob | null}
  */
 export function anonymous(job, names) {
-  const { channel: _channel, postUrl: _postUrl, ...rest } = job;
+  const { channel: _channel, postUrl: _postUrl, listed: _listed, ...rest } = /** @type {Job & {listed?: boolean}} */ (job);
   const out = {
     ...rest,
     // Named after the opening, so a shared link keeps working when the job is posted again.
@@ -96,24 +97,44 @@ export function anonymous(job, names) {
 }
 
 /**
- * @param {{now?: number, fetcher?: typeof fetch, force?: boolean}} [opts]
+ * Adds roles from employers' own lists. When a post is about the same role, the
+ * post stays, because it often says more (pay, batches), and gains what it lacked.
+ * @param {Job[]} posts @param {Job[]} listed @param {number} now
+ */
+export function withListed(posts, listed, now) {
+  const out = posts.map((j) => ({ ...j }));
+  const same = (/** @type {Job} */ j) => `${j.companySlug} ${squash(j.title)}`;
+  for (const role of listed) {
+    if (now - Date.parse(role.postedAt) > LISTED_DAYS * 86_400_000 || (role.deadline && Date.parse(role.deadline) < now)) continue;
+    const number = /** @type {string} */ (role.id.split('/').at(-1)?.replace(/^[^-]*-/, ''));
+    const post = out.find((j) => (number.length > 6 && j.applyUrl.includes(number)) || same(j) === same(role));
+    if (!post) { out.push(role); continue; }
+    for (const k of /** @type {const} */ (['location', 'deadline', 'eligibility'])) post[k] ??= role[k];
+    if (!post.batches.length && !post.openToAll) post.batches = role.batches;
+  }
+  return out.sort((a, b) => b.postedAt.localeCompare(a.postedAt));
+}
+
+/**
+ * `more` gives the roles read from employers' own lists; when it fails, the posts are still served.
+ * @param {{now?: number, fetcher?: typeof fetch, force?: boolean, more?: () => Promise<Job[]>}} [opts]
  * @returns {Promise<Feed>}
  */
-export async function getFeed({ now = Date.now(), fetcher = fetch, force = false } = {}) {
+export async function getFeed({ now = Date.now(), fetcher = fetch, force = false, more = async () => [] } = {}) {
   if (!force && memory && now - memory.at < FRESH_MS) return memory.feed;
   // Visitors who arrive together share one read, and a failure is not retried in a rush.
   if (!running && now - failedAt < 15_000) {
     if (memory) return memory.feed;
     throw new Error('The channels could not be read a moment ago');
   }
-  running ??= readFeed(now, fetcher).catch((err) => { failedAt = now; throw err; }).finally(() => { running = null; });
+  running ??= readFeed(now, fetcher, more).catch((err) => { failedAt = now; throw err; }).finally(() => { running = null; });
   return running;
 }
 
 /** @returns {Promise<Feed>} */
-async function readFeed(/** @type {number} */ now, /** @type {typeof fetch} */ fetcher) {
+async function readFeed(/** @type {number} */ now, /** @type {typeof fetch} */ fetcher, /** @type {() => Promise<Job[]>} */ more) {
   const names = channels();
-  const settled = await Promise.allSettled(names.map((c) => readChannel(c, now, fetcher)));
+  const [settled, listed] = await Promise.all([Promise.allSettled(names.map((c) => readChannel(c, now, fetcher))), more().catch(() => /** @type {Job[]} */ ([]))]);
   /** @type {import('./posts.js').Job[]} */
   const found = [];
   const sources = settled.map((r) => {
@@ -130,7 +151,8 @@ async function readFeed(/** @type {number} */ now, /** @type {typeof fetch} */ f
   const first = curate(found, { now, maxAgeDays: MAX_AGE_DAYS });
   const labelled = await mapLimit(first, 12, async (job) => ({ ...job, ...labelDestination(job, await resolveLink(job.applyUrl, fetcher)) }));
   // Two different short links can lead to one opening, so curate again.
-  const jobs = curate(labelled, { now, maxAgeDays: MAX_AGE_DAYS }).map((j) => anonymous(j, names)).filter((j) => j !== null);
+  if (listed.length) sources.push({ ok: true, latestPostAt: listed.map((j) => j.postedAt).sort().at(-1) ?? null, roles: listed.length });
+  const jobs = withListed(curate(labelled, { now, maxAgeDays: MAX_AGE_DAYS }), listed, now).map((j) => anonymous(j, names)).filter((j) => j !== null);
   const feed = { fetchedAt: new Date(now).toISOString(), sources, jobs };
   memory = { at: now, feed };
   return feed;

@@ -1,6 +1,7 @@
 import { RefreshCw, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertButton } from '../components/AlertButton';
+import { LinkedInRow } from '../components/LinkedInRow';
 import { Numerals } from '../components/Numerals';
 import { RoleDetail } from '../components/RoleDetail';
 import { RoleRow } from '../components/RoleRow';
@@ -215,6 +216,7 @@ export function Home() {
           )}
           {linked && feed && !linkedReady && <p className="note" style={{ marginTop: '1.25rem' }}>The role you followed has closed or is too old to list. Here is what is open now.</p>}
           {pinned && <><h2 className="day">Shared with you</h2><ul>{row(pinned)}</ul></>}
+          {feed && <LinkedInRow words={q} />}
           {groups.map((g) => <div key={g.label}><h2 className="day">{g.label}</h2><ul>{g.roles.map(row)}</ul></div>)}
           {feed && !roles.length && !pinned && (
             <div className="empty">
