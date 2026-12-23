@@ -7,6 +7,8 @@ const MAX_PAGE = 2_000_000;
 const MAX_TEXT = 12_000;
 const MIN_TEXT = 400;
 const KEEP_MS = 60 * 60_000;
+/** Leaves the rest of the server's minute for the comparison itself. */
+const PATIENCE_MS = 9_000;
 
 /** @typedef {{id: string, title: string, company: string | null, applyUrl: string, official: boolean, batches: number[], openToAll: boolean, eligibility: string | null, location: string | null, kind: string}} Role */
 
@@ -92,19 +94,27 @@ async function fromPage(role, fetcher) {
   return '';
 }
 
-/** The description, or null when the site does not let us read it. @param {Role} role @param {typeof fetch} [fetcher] @returns {Promise<string | null>} */
+/** @param {Role} role @param {typeof fetch} fetcher */
+async function look(role, fetcher) {
+  const at = boardOf(new URL(role.applyUrl));
+  const board = async () => (at ? plain(await fromBoard(at, fetcher)).trim() : '');
+  const page = () => fromPage(role, fetcher);
+  // Two systems only hand out a company's whole list, which is slow, so there the job's own page goes first.
+  for (const way of at?.system === 'lever' || at?.system === 'ashby' ? [page, board] : [board, page]) {
+    try { const text = await way(); if (text.length >= MIN_TEXT) return text.slice(0, MAX_TEXT); } catch { /* the other way may still answer */ }
+  }
+  return null;
+}
+
+/** The description, or null when the site does not let us read it in time. @param {Role} role @param {typeof fetch} [fetcher] @returns {Promise<string | null>} */
 export async function jobText(role, fetcher = fetch) {
   const kept = memory.get(role.id);
   if (kept && Date.now() - kept.at < KEEP_MS) return kept.text;
   if (!role.official) return null;
-  let text = '';
-  try {
-    const at = boardOf(new URL(role.applyUrl));
-    if (at) text = plain(await fromBoard(at, fetcher)).trim();
-  } catch { /* the page itself may still answer */ }
-  if (text.length < MIN_TEXT) try { text = await fromPage(role, fetcher); } catch { return null; }
-  if (text.length < MIN_TEXT) return null;
-  text = text.slice(0, MAX_TEXT);
+  /** @type {NodeJS.Timeout | undefined} */
+  let timer;
+  const text = await Promise.race([look(role, fetcher), new Promise((/** @type {(v: null) => void} */ done) => { timer = setTimeout(() => done(null), PATIENCE_MS); })]).finally(() => clearTimeout(timer));
+  if (!text) return null;
   if (memory.size >= 100) memory.delete(/** @type {string} */ (memory.keys().next().value));
   memory.set(role.id, { at: Date.now(), text });
   return text;

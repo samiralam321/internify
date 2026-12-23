@@ -61,7 +61,8 @@ export async function readPdf(file: File): Promise<string> {
     }
     const text = out.replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     if (text.length < MIN_RESUME) throw new Error('There is almost no text in that PDF, so it may be a picture. Paste your resume text below.');
-    return withoutContacts(text).slice(0, MAX_RESUME);
+    // Lines such as "email | phone | city" leave bare dividers behind.
+    return withoutContacts(text).replace(/ *\|[ |]*/g, ' | ').replace(/^ \| | \| $/gm, '').slice(0, MAX_RESUME);
   } catch (err) {
     if (err instanceof Error && err.name === 'PasswordException') throw new Error('That PDF has a password. Save a copy without one, or paste the text.');
     if (err instanceof Error && /PDF|text/.test(err.message) && err.name === 'Error') throw err;
