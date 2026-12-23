@@ -14,13 +14,14 @@ const JOB = `We need a backend intern. ${'You will build services in Go and SQL 
 const GOOD = { readable: true, eligibility: null, verdict: 'strong', summary: 'You have what they ask for.', matches: [{ need: 'Go', quote: 'Built a queue service in Go' }, { need: 'AWS', quote: 'Three years of AWS' }], gaps: [{ need: 'Docker', must: false, step: 'Try it at https://evil.example today.' }], tips: ['Move the queue project to the top.'] };
 const role = { id: 'abc123abc123', title: 'Backend Intern', company: 'Acme', applyUrl: 'https://careers.acme.com/1', official: true, batches: [2027], openToAll: false, eligibility: null, location: 'Pune', kind: 'internship' };
 const BIG = 'openai/gpt-oss-120b';
+const MIDDLE = 'qwen/qwen3.8-27b';
 const SMALL = 'openai/gpt-oss-20b';
 
 /** What the pretend service was asked, and what it answers for each model. */
 let asked = [];
 let answers;
 const says = (body, finish = 'stop') => () => Response.json({ choices: [{ finish_reason: finish, message: { content: typeof body === 'string' || body === null ? body : JSON.stringify(body) } }], usage: { prompt_tokens: 900, completion_tokens: 300 } });
-const breaks = (status) => () => Response.json({ error: { message: 'secret detail' } }, { status });
+const breaks = (status, wait) => () => Response.json({ error: { message: 'secret detail' } }, { status, headers: wait ? { 'retry-after': String(wait) } : {} });
 const realFetch = globalThis.fetch;
 const service = async (url, init) => {
   if (url !== 'https://api.groq.com/openai/v1/chat/completions') return new Response('', { status: 404 });
@@ -54,7 +55,7 @@ test('sends no contact details, and keeps only matches that are in the resume', 
   const { status, body } = await send(good, await signIn('a@example.org'));
   assert.equal(status, 200, JSON.stringify(body));
   assert.deepEqual(body.fit.matches, [{ need: 'Go', quote: 'Built a queue service in Go' }]);
-  assert.equal(body.left, 2);
+  assert.equal(body.left, 9);
   assert.doesNotMatch(JSON.stringify(body), /evil\.example/);
   assert.equal(asked.length, 1);
   assert.equal(asked[0].body.model, BIG);
@@ -81,22 +82,26 @@ test('is refused without a sign-in, from another site, without a key, and with b
 
 test('each student and the whole site have a daily limit, also when pressed many times at once', async () => {
   const cookie = await signIn('c@example.org');
-  const many = await Promise.all(Array.from({ length: 8 }, () => send(good, cookie)));
-  assert.deepEqual([many.filter((r) => r.status === 200).length, many.filter((r) => r.status === 429).length, asked.length], [3, 5, 3]);
-  process.env.AI_PER_DAY = '4';
+  const many = await Promise.all(Array.from({ length: 13 }, () => send(good, cookie)));
+  assert.deepEqual([many.filter((r) => r.status === 200).length, many.filter((r) => r.status === 429).length, asked.length], [10, 3, 10]);
+  process.env.AI_PER_DAY = '11';
   const other = await signIn('d@example.org');
   assert.equal((await send(good, other)).status, 200);
   assert.match((await send(good, other)).body.error, /All free AI checks/);
-  assert.equal(asked.length, 4);
+  assert.equal(asked.length, 11);
 });
 
-test('the second model answers when the first is busy or unclear', async () => {
+test('the next model answers when one is busy, blocked or unclear', async () => {
   const user = await userOf('e@example.org');
-  for (const bad of [breaks(429), breaks(503), breaks(413), says('not json'), says(null), says(GOOD, 'length'), says({ ...GOOD, matches: [] }), () => { throw new TypeError('fetch failed'); }]) {
+  for (const bad of [breaks(429), breaks(403), breaks(404), breaks(503), breaks(413), says('not json'), says(null), says(GOOD, 'length'), says({ ...GOOD, matches: [] }), () => { throw new TypeError('fetch failed'); }]) {
     asked = []; answers = { [BIG]: bad };
     await db.query("delete from rate_limits where key like 'ai%'");
     assert.equal((await aiFit(db, user, good, '1.1.1.1')).fit.verdict, 'strong');
-    assert.deepEqual(asked.map((a) => a.body.model), [BIG, SMALL]);
+    assert.deepEqual(asked.map((a) => a.body.model), [BIG, MIDDLE]);
+    asked = []; answers = { [BIG]: bad, [MIDDLE]: bad };
+    assert.equal((await aiFit(db, user, good, '1.1.1.1')).fit.verdict, 'strong');
+    assert.deepEqual(asked.map((a) => a.body.model), [BIG, MIDDLE, SMALL]);
+    assert.ok(asked.every((a) => a.body.include_reasoning === false && ['low', 'medium'].includes(a.body.reasoning_effort)));
   }
 });
 
@@ -106,12 +111,17 @@ test('a check without an answer is not counted, and errors tell nothing private'
   const { error, log } = console;
   console.error = (...a) => logs.push(a.join(' ')); console.log = console.error;
   try {
-    for (const [bad, tries] of [[breaks(429), 2], [breaks(401), 1], [breaks(403), 1], [says('{'), 2]]) {
-      asked = []; answers = { [BIG]: bad, [SMALL]: bad };
+    for (const [bad, tries] of [[breaks(429), 3], [breaks(429, 20), 3], [breaks(401), 1], [breaks(403), 3], [says('{'), 3]]) {
+      asked = []; answers = { [BIG]: bad, [MIDDLE]: bad, [SMALL]: bad };
       await assert.rejects(aiFit(db, user, good, '1.1.1.2'), (err) => err.status === 503 && !/secret|key/i.test(err.message));
       assert.equal(asked.length, tries);
       assert.equal((await db.query('select n from rate_limits where key = $1', [`ai:${user.id}`])).rows[0].n, 0);
     }
+    // Used up for the day on every model is told apart from a busy minute.
+    answers = { [BIG]: breaks(429, 9000), [MIDDLE]: breaks(429, 4000), [SMALL]: breaks(429, 30_000) };
+    await assert.rejects(aiFit(db, user, good, '1.1.1.2'), (err) => err.status === 429 && /in a few hours.*not counted/.test(err.message));
+    answers = { [BIG]: breaks(429, 9000), [MIDDLE]: breaks(429, 12), [SMALL]: breaks(429, 9000) };
+    await assert.rejects(aiFit(db, user, good, '1.1.1.2'), (err) => err.status === 503);
     answers = { [BIG]: says({ ...GOOD, readable: false }) };
     await assert.rejects(aiFit(db, user, good, '1.1.1.2'), (err) => err.status === 422);
   } finally { Object.assign(console, { error, log }); }

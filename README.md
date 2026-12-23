@@ -67,9 +67,9 @@ Students can have 3 unanswered requests at a time. Requests close after 7 days. 
 - `shared/fit.js` holds the rules: a list of skills, what a job page requires or only prefers, "any one of" lists, and its batch, CGPA and experience rules. This part needs no AI service, key or limit.
 - The server (`GET /api/fit?id=`) turns the job page into short facts and lets every visitor share that answer. `server/jobtext.js` finds the page from the role's id: the employer's hiring system first, then the job's own page. When a site does not allow it, the student pastes the text, which stays on the device too.
 - The comparison runs in the browser (`src/components/FitCheck.tsx`). The resume is not sent for it.
-- `server/ai.js` is the deeper check. It is off, and its button hidden, until `GROQ_API_KEY` is set. It asks GPT-OSS 120B on Groq, then GPT-OSS 20B when the first is busy. The free plan has no card, so it stops at its limits instead of billing.
+- `server/ai.js` is the deeper check. It is off, and its button hidden, until `GROQ_API_KEY` is set. It asks GPT-OSS 120B on Groq, then Qwen 3.8 27B and GPT-OSS 20B when one is busy or used up. The free plan has no card, so it stops at its limits instead of billing.
 - It sends the resume only when a signed-in student asks, without emails, phone numbers and links, and neither stores nor logs it. A quote that is not in the resume is dropped, and the fixed rules decide batch, CGPA and degree.
-- Limits: `AI_PER_STUDENT` (3 a day) and `AI_PER_DAY` (180 a day for everyone). Set either to 0 to turn it off.
+- Limits: `AI_PER_STUDENT` (10 a day) and `AI_PER_DAY` (150 a day for everyone). Groq's own free allowance is 200,000 tokens a day for each model, about 35 to 50 checks. Set either to 0 to turn it off.
 - To teach it a new skill, add one row to the list in `shared/fit.js` and a line in `tests/fit.test.js`.
 
 ## Updates and alerts
