@@ -21,7 +21,7 @@ const list = (/** @type {Record<string, object>} */ properties) => ({ type: 'arr
 const PROPERTIES = {
   readable: { type: 'boolean', description: 'false when the job text does not describe a job, for example an error page, or the resume text is not a resume' },
   matches: list({ need: { type: 'string', description: 'What the job asks for, in a few words' }, quote: { type: 'string', description: 'Words copied exactly from the resume that show it, at most 20 words in one unbroken piece' } }),
-  gaps: list({ need: { type: 'string', description: 'What the job asks for and the resume does not show, in a few words' }, must: { type: 'boolean', description: 'true when the job says it is required' }, step: { type: 'string', description: 'One practical thing the student can do about it, in one short sentence' } }),
+  gaps: list({ need: { type: 'string', description: 'What the job asks for and the resume does not show, in a few words' }, must: { type: 'boolean', description: 'true when the job says it is required' }, step: { type: 'string', description: 'What to learn, build or practise to close this gap, in one short sentence. Never tell the student to mention or add it to the resume, because the resume does not show it' } }),
   tips: { type: 'array', items: { type: 'string' }, description: 'Changes to the resume for this job, using only facts already in it' },
   eligibility: { type: ['string', 'null'], description: 'A hard rule of the job that the resume clearly breaks, such as degree or graduation year, in one short sentence to the student. null when there is none' },
   verdict: { type: 'string', enum: ['strong', 'possible', 'stretch'] },
@@ -45,6 +45,8 @@ How to choose gaps
 - Go through everything the job requires, one by one, before anything that is only a plus. A required skill the resume does not show is a gap, also when it is basic, such as data structures or REST APIs.
 - "must" is true only for what the job requires, not for what it calls preferred, a plus or nice to have.
 - If the job says something is not needed or will be taught, it is not a gap.
+- Leave out what a resume cannot show, such as communication, curiosity, attitude or being available.
+- The student does not have the missing skill as far as you know. Its step is something to learn, build or practise, such as "Add a small REST API to one of your projects."
 
 What to write
 - Up to 5 matches and up to 5 gaps, the most important first. Use an empty list when there are none.
@@ -70,6 +72,10 @@ function invents(tip, resume) {
   const known = new Set(words(resume));
   return [...tip.matchAll(/["“”]([^"“”]+)["“”]|(?<![\p{L}\p{N}])['‘]([^'‘’]+(?:['’]\p{L}+[^'‘’]*)*)['’](?!\p{L})/gu)].some((m) => words(m[1] ?? m[2]).some((w) => !known.has(w)));
 }
+/** Whether a sentence tells the student to write something down as a fact, without asking if it is true. */
+const claims = (/** @type {string} */ s) => !/\bif\b/i.test(s) && (/^(mention|state|describe|highlight|note|list|say|include|show) (that|how|your|any|you)\b/i.test(s) || /^(add|write|insert|include|put)\b.*\b(line|bullet|bullet point|note|sentence|statement|phrase|mention)\b/i.test(s));
+const HONEST_STEP = 'If you have done this, say where in your resume. If not, learn the basics and use it in one small project.';
+const capital = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
 const words = (/** @type {string} */ s) => (s.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}+#]+/gu) ?? []).filter((w) => w.length > 3 || /\d/.test(w)).map((w) => w.replace(/(?<=.{3})s$/, ''));
 
 /** Checks the answer before anyone sees it. A match stays only when its quote really is in the resume. @param {any} v @param {string} resume @returns {import('../shared/fit.js').Fit | null} */
@@ -77,14 +83,14 @@ export function checked(v, resume) {
   if (typeof v !== 'object' || v === null || !['strong', 'possible', 'stretch'].includes(v.verdict) || ![v.matches, v.gaps, v.tips].every(Array.isArray)) return null;
   const own = squash(resume);
   const once = (/** @type {{need: string}} */ x, /** @type {number} */ i, /** @type {{need: string}[]} */ all) => Boolean(x.need) && all.findIndex((y) => y.need === x.need) === i;
-  const matches = v.matches.map((/** @type {any} */ m) => ({ need: said(m?.need, 120), quote: said(m?.quote, 220) }))
+  const matches = v.matches.map((/** @type {any} */ m) => ({ need: capital(said(m?.need, 120)), quote: said(m?.quote, 220) }))
     .filter((/** @type {{quote: string}} */ m) => squash(m.quote).length > 1 && own.includes(squash(m.quote))).filter(once).slice(0, 5);
-  const gaps = v.gaps.map((/** @type {any} */ g) => ({ need: said(g?.need, 120), must: g?.must === true, step: said(g?.step, 240) })).filter(once).slice(0, 5);
+  const gaps = v.gaps.map((/** @type {any} */ g) => ({ need: capital(said(g?.need, 120)), must: g?.must === true, step: said(g?.step, 240) })).map((/** @type {{step: string}} */ g) => ({ ...g, step: !g.step || claims(g.step) || invents(g.step, resume) ? HONEST_STEP : g.step })).filter(once).slice(0, 5);
   const summary = said(v.summary, 400);
   // Praise that nothing in the resume supports is worse than no answer.
   if (!summary || (v.verdict === 'strong' && !matches.length)) return null;
   const rule = said(v.eligibility, 240);
-  return { verdict: rule ? 'stretch' : v.verdict, summary, warnings: rule ? [rule] : [], matches, gaps, tips: [...new Set(/** @type {string[]} */ (v.tips.map((/** @type {unknown} */ t) => said(t, 300)).filter((/** @type {string} */ t) => t && !invents(t, resume))))].slice(0, 3) };
+  return { verdict: rule ? 'stretch' : v.verdict, summary, warnings: rule ? [rule] : [], matches, gaps, tips: [...new Set(/** @type {string[]} */ (v.tips.map((/** @type {unknown} */ t) => said(t, 300)).filter((/** @type {string} */ t) => t && !claims(t) && !invents(t, resume))))].slice(0, 3) };
 }
 
 /* A day runs from midnight to midnight in India. */
