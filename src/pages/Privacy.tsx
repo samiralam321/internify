@@ -22,7 +22,7 @@ export default function Privacy() {
         <h2>If you only browse</h2>
         <p>Your batch, filters and tracker stay on your device, unless you back the tracker up. We count page visits with Vercel Web Analytics, which uses no cookies and never sees what you search for.</p>
         <h2>If you turn on alerts</h2>
-        <p>Your browser gives us an address for sending alerts to that one device. We store it with the batch you picked, and nothing about who you are. If you track roles, we also store the title, company and date of each coming reminder until that date has passed. Turning alerts off deletes all of it, and so does not opening the app for four months.</p>
+        <p>Your browser gives us an address for sending alerts to that one device. We store it with the batches and kind of role you picked, and nothing about who you are. If you track roles, we also store the title, company and date of each coming reminder until that date has passed. Turning alerts off deletes all of it, and so does not opening the app for four months.</p>
         <h2>If you back up your tracker</h2>
         <p>We store your email and the roles in your tracker: title, company, link, stage and dates. Nobody else can see them. You can delete the copy on the Tracker page at any time. Signing out also clears the tracker from that device, and it returns when you sign in.</p>
         <h2>If you check your fit for a role</h2>

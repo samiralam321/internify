@@ -7,6 +7,7 @@ import { GET as pushKey, POST as push } from '../api/push.js';
 import { database } from '../server/db.js';
 import { findLogo, picture, siteOf, withLogos } from '../server/logos.js';
 import { announce, isNight, keys, setSender, words } from '../server/push.js';
+import { isSoftware } from '../server/software.js';
 import { setIconFinder } from '../server/referrals.js';
 import { call, db, employee, idOf, read, setup, signIn } from './helpers.js';
 
@@ -174,6 +175,39 @@ test('a device can ask for a test alert, only for itself and only a few times', 
   const more = [];
   for (let i = 0; i < 6; i += 1) more.push(await send('test', mine));
   assert.equal(more.at(-1), 429);
+});
+
+test('titles are sorted into software, not software and not clear', () => {
+  const as = (want, ...titles) => titles.forEach((t) => assert.equal(isSoftware(t), want, t));
+  as(true, 'SDE Intern', 'SDE-1', 'SDE 2', 'Associate SDE', 'Associate Software Engineers', 'Software Dev Engineer I', 'Software Development Engineer', 'Software Engineer (PhD, Early Careers)', 'Software Engineer - AI', 'Software Engineer Intern (CPD)',
+    'SDE & ML Engineering Interns', 'Software Engineering Intern through this contest', 'Software Engineer Apprenticeship', 'Backend Intern', 'Backend Engineer', 'Frontend Engineer', 'Full Stack Developer', 'Programmer Analyst Role', 'Software Engineer, Customer Platform',
+    'System Development Engineer I, Transportation Financial System', 'Android Developer Intern', 'SWE Intern', 'Software Engineer Campus Recruitment Drive');
+  as(false, 'HR Intern', 'Talent Acquisition Intern - IT Recruitment', 'Talent Acquisition - Software Developer hiring', 'Legal Analyst', 'Analyst-Data Science', 'Data Scientist', 'Machine Learning, AI Intern', 'Social Media Intern', 'Trainee - Finance',
+    'Associate- Customer Success - Intern', 'Field Service Engineer 1', 'Hardware Engineering Intern', 'Technical Support Specialist', 'Pre-Sales - Business Development Officer', 'Product Management Intern', 'Intern - People Partner', 'TATA Crucible Campus Quiz 2026', 'Software Sales Executive');
+  as(null, 'Intern', 'Interns', 'Graduate Engineer Trainee', 'BUILD WITH CODEX – Win ₹6,00,000 in Cash Prizes!', "Voice'26", 'Technology Intern', 'Off Campus Drive 2027');
+});
+
+test('a device can wait for two batches and software roles only, and still hears about unclear ones', async () => {
+  const sent = {};
+  setSender(async (s, payload) => { (sent[s.endpoint.split('/').pop()] ??= []).push(JSON.parse(payload)); return 201; });
+  await db.query('delete from push_subs');
+  await db.query("update seen_roles set first_seen = now() - interval '9 days'");
+  assert.equal(await send('save', { ...device('two'), batches: [2028, 2027], software: true }), 200);
+  assert.equal(await send('save', { ...device('hr'), batches: [2027], software: false }), 200);
+  assert.equal(await send('save', { ...device('bad'), batches: ['2027'] }), 400);
+  assert.equal(await send('save', { ...device('bad'), batches: 2027 }), 400);
+  // Signed up through the version before this one.
+  await send('save', { ...device('old'), batch: 2029 });
+  await db.query("update push_subs set batches = null where endpoint like '%/old'");
+  await older();
+  await announce(db, [role({ id: 's1', title: 'HR Intern', batches: [2027] })], day);
+  assert.deepEqual(Object.keys(sent), ['hr'], 'a clear HR role is not sent to a software student');
+  await announce(db, [role({ id: 's2', title: 'SDE Intern', batches: [2028] }), role({ id: 's3', title: 'Interns', batches: [] }), role({ id: 's4', title: 'Software Engineer', batches: [2026] }), role({ id: 's5', title: 'Data Scientist', batches: [2028] })], day);
+  assert.equal(sent.two.length, 1, 'a skipped role does not make the next one wait');
+  assert.deepEqual(sent.two[0], { title: '2 new roles for the batches of 2027 and 2028', body: 'SDE Intern at Acme Labs, Interns at Acme Labs', url: '/' });
+  assert.equal(sent.old[0].title, 'Interns at Acme Labs');
+  const mine = device('say'); await send('save', { ...mine, batches: [2027, 2028], software: true }); await send('test', mine);
+  assert.equal(sent.say[0].body, 'You will hear about new software roles for the batches of 2027 and 2028 here.');
 });
 
 test('a removed app is forgotten, and turning alerts off deletes the address', async () => {
