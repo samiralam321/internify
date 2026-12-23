@@ -20,6 +20,8 @@ export interface LiveRole {
   applyUrl: string;
   applyHost: string;
   official: boolean;
+  /** Address of the company's logo on this site; null when we could not be sure which company it is. */
+  logo?: string | null;
   postedAt: string;
   firstPostedAt: string;
 }
@@ -41,6 +43,7 @@ export interface Referrer {
   verifiedAt: string;
   slotsLeft: number;
   referredCount: number;
+  logo?: string | null;
 }
 
 export type RequestStatus = 'sent' | 'accepted' | 'referred' | 'declined' | 'withdrawn' | 'expired';

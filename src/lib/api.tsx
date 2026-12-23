@@ -12,13 +12,15 @@ async function readJson<T>(res: Response): Promise<T> {
 }
 
 const offline = (err: unknown): never => {
-  throw err instanceof TypeError ? new Error('We could not reach Internify. Check your connection and try again.') : err;
+  throw err instanceof TypeError ? new Error(navigator.onLine ? 'We could not reach Internify. Check your connection and try again.' : 'You are offline.') : err;
 };
 
 export const getJson = <T,>(url: string) => fetch(url).then((r) => readJson<T>(r), offline);
 
-export const act = <T = { ok: true }>(op: string, body: object = {}) =>
-  fetch(`/api/app?op=${op}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+export const act = <T = { ok: true }>(op: string, body: object = {}) => post<T>(`/api/app?op=${op}`, body);
+
+export const post = <T = { ok: true }>(url: string, body: object = {}) =>
+  fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
     .then((r) => readJson<T>(r), offline);
 
 export const message = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Try again.');
@@ -26,7 +28,9 @@ export const message = (err: unknown) => (err instanceof Error ? err.message : '
 /* ------------------------------------------------------------------ live feed */
 
 export const CACHE = 'internify:feed';
-const POLL = 120_000;
+const POLL = 45_000;
+/** A tab in the background still counts new roles, but slowly. */
+const POLL_HIDDEN = 5 * 60_000;
 
 function cachedFeed(): Feed | null {
   try {
@@ -73,8 +77,8 @@ function useFeedSource(): FeedState {
       else { shown.current = fresh; setFeed(fresh); setNext(null); }
       // The CDN may hand out an older copy while it fetches a new one.
       // Look again soon, but only twice, so a long outage is not met with a rush of requests.
-      if (Date.now() - Date.parse(fresh.fetchedAt) <= 300_000) hurried.current = 0;
-      else if (hurried.current < 2) { hurried.current += 1; checkedAt.current = Date.now() - POLL + 8_000; }
+      if (Date.now() - Date.parse(fresh.fetchedAt) <= 100_000) hurried.current = 0;
+      else if (hurried.current < 2) { hurried.current += 1; checkedAt.current = Date.now() - POLL + 6_000; }
     } catch (err) {
       setError(message(err));
       checkedAt.current = Date.now() - POLL + 30_000;
@@ -86,10 +90,12 @@ function useFeedSource(): FeedState {
 
   useEffect(() => {
     void load(false);
-    const tick = () => { if (!document.hidden && Date.now() - checkedAt.current >= POLL) void load(true); };
-    const timer = setInterval(tick, 4_000);
+    const tick = () => { if (navigator.onLine && Date.now() - checkedAt.current >= (document.hidden ? POLL_HIDDEN : POLL)) void load(true); };
+    const back = () => { checkedAt.current = 0; tick(); };
+    const timer = setInterval(tick, 3_000);
     document.addEventListener('visibilitychange', tick);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
+    window.addEventListener('online', back);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); window.removeEventListener('online', back); };
   }, [load]);
 
   const showWaiting = useCallback(() => {

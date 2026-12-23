@@ -10,6 +10,9 @@ export interface Tracked {
   title: string;
   company: string;
   url: string;
+  slug?: string | null;
+  /** Always an address on this site. */
+  logo?: string | null;
   stage: Stage;
   at: string;
 }
@@ -17,7 +20,7 @@ type Items = Record<string, Tracked>;
 
 const store = createStore<Items>('internify:tracker', {}, (v): v is Items =>
   typeof v === 'object' && v !== null && !Array.isArray(v) &&
-  Object.values(v).every((t) => typeof t?.id === 'string' && typeof t?.title === 'string' && /^https?:/.test(t?.url) && STAGES.includes(t?.stage)));
+  Object.values(v).every((t) => typeof t?.id === 'string' && typeof t?.title === 'string' && /^https?:/.test(t?.url) && STAGES.includes(t?.stage) && (!t.logo || /^\/(logos|api\/logo)\b/.test(t.logo))));
 
 export const useTracker = store.use;
 

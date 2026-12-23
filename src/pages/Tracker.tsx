@@ -1,6 +1,7 @@
 import { ArrowUpRight, Trash2 } from 'lucide-react';
 import { useEffect } from 'react';
 import { OPPORTUNITIES } from '../data/opportunities';
+import { Mark } from '../components/Mark';
 import { ago, useNow } from '../lib/format';
 import { Link } from '../lib/router';
 import { STAGES, STAGE_LABEL, importOldSaves, track, untrack, useTracker, type Stage } from '../lib/tracker';
@@ -18,7 +19,7 @@ export default function Tracker() {
   useEffect(() => importOldSaves(OPPORTUNITIES), []);
   return (
     <>
-      <section className="band"><div className="wrap pagehead"><h1>Where each application stands</h1><p>Kept in this browser only. Clearing your browser data removes it.</p></div></section>
+      <section className="band"><div className="wrap pagehead"><h1>Where each application stands</h1><p>Kept on this device only. Clearing your browser data removes it.</p></div></section>
       <div className="wrap page">
         {!items.length && <p className="note" style={{ marginBottom: '2rem' }}>Nothing tracked yet. <Link className="textlink" to="/">Look at live roles</Link> and save one.</p>}
         <div className="board">
@@ -31,7 +32,7 @@ export default function Tracker() {
                 <ul>
                   {list.map((i) => (
                     <li key={i.id}>
-                      <div><p className="title">{i.title}</p><p className="muted">{i.company && `${i.company}, `}{ago(i.at, now)}</p></div>
+                      <div className="who"><Mark name={i.company || i.title} slug={i.slug} logo={i.logo} /><div><p className="title">{i.title}</p><p className="muted">{i.company && `${i.company}, `}{ago(i.at, now)}</p></div></div>
                       <div className="actions" style={{ flexWrap: 'nowrap' }}>
                         <label className="sr" htmlFor={`stage-${i.id}`}>Stage of {i.title}</label>
                         <select id={`stage-${i.id}`} className="input" value={i.stage} onChange={(e) => track(i, e.target.value as Stage)}>{STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}</select>

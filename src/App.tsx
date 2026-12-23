@@ -14,6 +14,7 @@ const PAGES: Record<string, { title: string; Page: React.ComponentType }> = {
   '/refer': { title: 'Refer students | Internify', Page: lazy(() => import('./pages/Refer')) },
   '/tracker': { title: 'Your tracker | Internify', Page: lazy(() => import('./pages/Tracker')) },
   '/review': { title: 'Review referrers | Internify', Page: lazy(() => import('./pages/Review')) },
+  '/app': { title: 'Get the app | Internify', Page: lazy(() => import('./pages/GetApp')) },
   '/privacy': { title: 'Privacy | Internify', Page: lazy(() => import('./pages/Privacy')) },
 };
 

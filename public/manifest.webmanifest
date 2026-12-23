@@ -1,0 +1,30 @@
+{
+  "id": "/",
+  "name": "Internify: internships and jobs",
+  "short_name": "Internify",
+  "description": "Internships, fresher jobs and challenges for your batch, plus free referrals from verified employees.",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffc629",
+  "theme_color": "#ffc629",
+  "categories": ["education", "business", "productivity"],
+  "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Internships", "url": "/?type=internship", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Referrals", "url": "/referrals", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Tracker", "url": "/tracker", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "screenshots": [
+    { "src": "/icons/phone.webp", "sizes": "1080x2160", "type": "image/webp", "form_factor": "narrow", "label": "Live roles for your batch" },
+    { "src": "/icons/desktop.webp", "sizes": "1440x900", "type": "image/webp", "form_factor": "wide", "label": "Roles and details side by side" }
+  ]
+}

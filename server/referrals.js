@@ -6,7 +6,9 @@ import { personHash } from './auth.js';
 import { classifyWorkEmail, resolveCompany } from './companies.js';
 import { fail, httpsUrl, text } from './http.js';
 import { limit } from './limits.js';
+import { iconOf, knownLogos, saveLogo, siteOf } from './logos.js';
 import { notify, quoted, siteUrl } from './mail.js';
+import { tileFor } from './tiles.js';
 
 export const RULES = { verifyDays: 90, replyDays: 7, openRequests: 3, reportsToPause: 3, requestsPerDay: 8, asksPerPerson: 2 };
 
@@ -38,6 +40,8 @@ export async function listReferrers(db) {
        from referrers r where ${LISTED} and r.accepting
       order by "slotsLeft" desc, r.verified_at desc limit 500`,
   );
+  const known = await knownLogos(db, [...new Set(rows.map((r) => r.companySlug))]);
+  for (const r of rows) r.logo = tileFor(r.companySlug) ?? known.get(r.companySlug)?.url ?? null;
   recent = { db, at: Date.now(), rows };
   return rows;
 }
@@ -295,7 +299,7 @@ export async function reviewReferrer(db, user, body) {
   const id = text(body.id, 'Referrer', { max: 40 });
   if (!/^[0-9a-f-]{36}$/.test(id)) fail(400, 'Unknown person.');
   const { rows: [row] } = await db.query(
-    `update referrers r set review = $1 from users u where u.id = r.user_id and r.user_id = $2 returning u.email, u.identity, r.name, r.company, r.company_slug, r.accepting`, [review, id]);
+    `update referrers r set review = $1 from users u where u.id = r.user_id and r.user_id = $2 returning u.email, u.identity, r.name, r.company, r.company_slug, r.domain, r.accepting`, [review, id]);
   if (!row) fail(404, 'That person is no longer here.');
   if (review === 'blocked') {
     await db.query('insert into blocked_people (person_hash) values ($1) on conflict do nothing', [personHash(row.identity)]);
@@ -305,9 +309,15 @@ export async function reviewReferrer(db, user, body) {
     await db.query('delete from blocked_people where person_hash = $1', [personHash(row.identity)]);
     await db.query('delete from reports where referrer_id = $1', [id]);
     await notify({ to: row.email, subject: 'You are listed as a referrer', text: `Hi ${quoted(row.name)},\n\nWe checked your company domain and you are now listed as a verified employee of ${quoted(row.company)}.\n\nYour requests will appear here: ${siteUrl()}/refer` });
+    // An admin has just confirmed that this domain is the company, so its icon is the right one.
+    if (!tileFor(row.company_slug)) await saveLogo(db, row.company_slug, await findIcon(siteOf(row.domain)));
     if (row.accepting) await tellWatchers(db, row.company_slug, row.company);
   }
 }
+
+let findIcon = iconOf;
+/** Tests must not reach the network. */
+export function setIconFinder(/** @type {typeof iconOf} */ fn) { findIcon = fn; }
 
 /**
  * Removes the person and everything attached to them. Someone we blocked, or

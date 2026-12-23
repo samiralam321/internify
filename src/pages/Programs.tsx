@@ -98,7 +98,7 @@ export default function Programs() {
         <p className="muted" role="status" style={{ paddingBottom: '1rem' }}>{count} of {OPPORTUNITIES.length} programs{company && <>, one company only. <button type="button" className="textlink" onClick={() => setQuery({ company: null })}>Show all companies</button></>}</p>
         {shown.map((g) => (
           <section key={g.meta.slug} className="group">
-            <header><Mark name={g.meta.displayName} src={g.meta.heroIconPath ?? g.meta.logoPath} /><h2>{g.meta.displayName}</h2></header>
+            <header><Mark name={g.meta.displayName} slug={g.meta.slug} src={g.meta.heroIconPath ?? g.meta.logoPath} /><h2>{g.meta.displayName}</h2></header>
             <div>{g.opportunities.map((p) => <Program key={p.id} p={p} open={open === p.id} onToggle={() => setOpen(open === p.id ? null : p.id)} />)}</div>
           </section>
         ))}

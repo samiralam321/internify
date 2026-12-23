@@ -1,0 +1,16 @@
+# Opens the job list every few minutes, so new roles are found and alerts go
+# out even when nobody is on the site. It needs no password or key.
+name: Check for new roles
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency: check-roles
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # The first request may answer with a saved copy while the site reads the sources again.
+      - run: curl --fail --silent --show-error --max-time 40 --retry 2 --output /dev/null https://internify-campus.vercel.app/api/jobs

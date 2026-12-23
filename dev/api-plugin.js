@@ -14,8 +14,8 @@ export function localApi() {
   let ready = null;
 
   const prepare = async () => {
-    const [db, mail, auth] = await Promise.all([load('server/db.js'), load('server/mail.js'), load('server/auth.js')]);
-    if (!process.env.AUTH_SECRET) auth.setDevSecret(randomBytes(32).toString('hex'));
+    const [db, mail] = await Promise.all([load('server/db.js'), load('server/mail.js')]);
+    process.env.AUTH_SECRET ||= randomBytes(32).toString('hex');
     if (!db.hasDatabase()) {
       const { PGlite } = await import('@electric-sql/pglite');
       db.setDatabase(new PGlite());
@@ -28,10 +28,8 @@ export function localApi() {
     }
   };
 
-  return {
-    name: 'internify-local-api',
-    apply: 'serve',
-    configureServer(server) {
+  /** @param {{middlewares: import('vite').Connect.Server}} server */
+  const serve = (server) => {
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
         if (url.pathname === '/__mail') {
@@ -63,6 +61,11 @@ export function localApi() {
           res.end(JSON.stringify({ error: 'Local API failed. See the terminal.' }));
         }
       });
-    },
+  };
+  return {
+    name: 'internify-local-api',
+    apply: (_config, { command, isPreview }) => command === 'serve' || Boolean(isPreview),
+    configureServer: serve,
+    configurePreviewServer: serve,
   };
 }

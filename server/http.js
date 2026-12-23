@@ -39,3 +39,44 @@ export function httpsUrl(value, label, { allowHttp = false } = {}) {
   }
   return url.href;
 }
+
+export function reply(/** @type {unknown} */ body, /** @type {number} */ status = 200, /** @type {string[]} */ cookies = []) {
+  const res = Response.json(body, { status, headers: { 'cache-control': 'private, no-store', vary: 'cookie' } });
+  for (const c of cookies) res.headers.append('set-cookie', c);
+  return res;
+}
+
+export async function guarded(/** @type {() => Promise<Response>} */ run) {
+  try {
+    return await run();
+  } catch (err) {
+    if (err instanceof UserError) return reply({ error: err.message }, err.status);
+    // The message only: a database error object can carry a person's details.
+    console.error('app request failed:', err instanceof Error ? err.message : 'unknown');
+    return reply({ error: 'Something went wrong on our side. Try again in a minute.' }, 500);
+  }
+}
+
+/** Refuses anything that is not a small JSON post from this site's own pages. */
+export function checkPost(/** @type {Request} */ req) {
+  // Browsers always send Origin on posts, so this blocks forged forms.
+  const origin = req.headers.get('origin');
+  const host = req.headers.get('host') ?? new URL(req.url).host;
+  const site = req.headers.get('sec-fetch-site');
+  if ((origin && (!URL.canParse(origin) || new URL(origin).host !== host)) || (site && site !== 'same-origin')) fail(403, 'This request came from another site.');
+  if (!(req.headers.get('content-type') ?? '').startsWith('application/json')) fail(415, 'Send JSON.');
+}
+
+/** @returns {Promise<any>} */
+export async function readBody(/** @type {Request} */ req) {
+  if (Number(req.headers.get('content-length') ?? 0) > 20_000) fail(413, 'That is too much text.');
+  const raw = await req.text();
+  if (raw.length > 20_000) fail(413, 'That is too much text.');
+  let body;
+  try { body = JSON.parse(raw || '{}'); } catch { return fail(400, 'Send JSON.'); }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) fail(400, 'Send JSON.');
+  return body;
+}
+
+/** Vercel sets x-real-ip itself, so a visitor cannot choose it. */
+export const ipOf = (/** @type {Request} */ req) => req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown';

@@ -8,7 +8,7 @@ import pg from 'pg';
  */
 
 /** Raise this whenever SCHEMA changes. Changes must keep working with the version already live. */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const SCHEMA = `
 create table if not exists schema_version (version int primary key, applied_at timestamptz not null default now());
 create table if not exists users (
@@ -110,6 +110,34 @@ create table if not exists feed_copy (
   body jsonb not null,
   saved_at timestamptz not null default now()
 );
+-- Version 3: logos found for new companies, and alerts for new roles.
+create table if not exists logos (
+  slug text primary key,
+  type text,
+  body bytea,
+  version text,
+  checked_at timestamptz not null default now()
+);
+create table if not exists seen_roles (
+  id text primary key,
+  title text not null,
+  company text,
+  pay text,
+  batches int[] not null,
+  open_to_all boolean not null,
+  first_seen timestamptz not null default now()
+);
+create index if not exists seen_roles_when on seen_roles (first_seen);
+create table if not exists push_subs (
+  id text primary key,
+  endpoint text not null,
+  p256dh text not null,
+  auth text not null,
+  batch int,
+  told_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subs_told on push_subs (told_at);
 insert into schema_version (version) values (${SCHEMA_VERSION}) on conflict do nothing;
 `;
 
@@ -172,6 +200,9 @@ export async function tidy(db) {
   await db.query("delete from rate_limits where window_start < now() - interval '2 days'");
   await db.query('delete from sessions where expires_at < now()');
   await db.query("delete from requests where status <> 'referred' and updated_at < now() - interval '180 days'");
+  await db.query("delete from seen_roles where first_seen < now() - interval '120 days'");
+  // An app that has not been opened for four months stops getting alerts.
+  await db.query("delete from push_subs where updated_at < now() - interval '120 days'");
   // A finished referral stays in the count, without the student's details.
   await db.query("update requests set student = '{}', note = '', reply = null where status = 'referred' and updated_at < now() - interval '180 days' and student <> '{}'");
 }
