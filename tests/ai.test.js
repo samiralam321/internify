@@ -56,6 +56,7 @@ test('sends no contact details, and keeps only matches that are in the resume', 
   assert.equal(status, 200, JSON.stringify(body));
   assert.deepEqual(body.fit.matches, [{ need: 'Go', quote: 'Built a queue service in Go' }]);
   assert.equal(body.left, 9);
+  assert.equal(body.model, BIG);
   assert.doesNotMatch(JSON.stringify(body), /evil\.example/);
   assert.equal(asked.length, 1);
   assert.equal(asked[0].body.model, BIG);
@@ -165,6 +166,14 @@ test('a missing skill is something to learn, never something to claim', () => {
   assert.deepEqual(checked({ ...GOOD, tips: ['Mention in the internship description that you used Git for version control', 'Emphasize that the bus tracking app won a hackathon'] }, RESUME).tips, ['Emphasize that the bus tracking app won a hackathon']);
   assert.equal(step('x').need, 'REST APIs');
   assert.deepEqual(checked({ ...GOOD, tips: ['Add a short bullet stating you used Git for version control in your projects.', 'If you used any AI coding assistants, mention them.'] }, RESUME).tips, ['If you used any AI coding assistants, mention them.']);
+});
+
+test('what a resume cannot show is not called missing', () => {
+  const needs = (list) => checked({ ...GOOD, gaps: list.map((need) => ({ need, must: true, step: 'Practise it.' })) }, RESUME).gaps.map((g) => g.need);
+  // The first two are what the real model wrote.
+  assert.deepEqual(needs(['Clear written English communication', 'Commit to a full 12‑month internship term', 'Able to relocate', 'Willingness to learn']), []);
+  const real = ['Git commits and branching', 'REST APIs', 'High availability systems', 'Fluent Japanese', 'Communication protocols (SPI, I2C)', '6 months of Python experience', 'Eager loading in ORMs'];
+  for (const need of real) assert.deepEqual(needs([need]), [need]);
 });
 
 test('unsupported praise is not shown, and ordinary numbers are kept', () => {

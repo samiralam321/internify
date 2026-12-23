@@ -74,6 +74,8 @@ function invents(tip, resume) {
 }
 /** Whether a sentence tells the student to write something down as a fact, without asking if it is true. */
 const claims = (/** @type {string} */ s) => !/\bif\b/i.test(s) && (/^(mention|state|describe|highlight|emphasi[sz]e|note|say|show|add|write|include)\b.*\bthat you\b/i.test(s) || /^(mention|state|describe|highlight|note|list|say|include|show) (that|how|your|any|you)\b/i.test(s) || /^(add|write|insert|include|put)\b.*\b(line|bullet|bullet point|note|sentence|statement|phrase|mention)\b/i.test(s));
+/** What a job may ask for but a resume cannot show, so it is never listed as missing. */
+const UNSHOWN = /\b((written|verbal|spoken|oral|clear|good|strong|excellent|effective)\b.*\bcommunicat\w*|communication skills?|(written|spoken|verbal|good|fluent|clear) english|english (skills?|communication|fluency)|curiosity|positive attitude|passion\w*|motivat\w*|enthusias\w*|eager(ness)? to|willing(ness)? to|interpersonal|soft skills?|team ?players?|work ethic|asking for help|available (to|for)|your availability|(able|ability) to (relocate|commit)|relocation|notice period|commit(ment)? (to|for)|\d+.months?\b.*\b(term|internship|duration|commitment))\b/i;
 const HONEST_STEP = 'If you have done this, say where in your resume. If not, learn the basics and use it in one small project.';
 const capital = (/** @type {string} */ s) => s.charAt(0).toUpperCase() + s.slice(1);
 const words = (/** @type {string} */ s) => (s.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}+#]+/gu) ?? []).filter((w) => w.length > 3 || /\d/.test(w)).map((w) => w.replace(/(?<=.{3})s$/, ''));
@@ -85,7 +87,7 @@ export function checked(v, resume) {
   const once = (/** @type {{need: string}} */ x, /** @type {number} */ i, /** @type {{need: string}[]} */ all) => Boolean(x.need) && all.findIndex((y) => y.need === x.need) === i;
   const matches = v.matches.map((/** @type {any} */ m) => ({ need: capital(said(m?.need, 120)), quote: said(m?.quote, 220) }))
     .filter((/** @type {{quote: string}} */ m) => squash(m.quote).length > 1 && own.includes(squash(m.quote))).filter(once).slice(0, 5);
-  const gaps = v.gaps.map((/** @type {any} */ g) => ({ need: capital(said(g?.need, 120)), must: g?.must === true, step: said(g?.step, 240) })).map((/** @type {{step: string}} */ g) => ({ ...g, step: !g.step || claims(g.step) || invents(g.step, resume) ? HONEST_STEP : g.step })).filter(once).slice(0, 5);
+  const gaps = v.gaps.map((/** @type {any} */ g) => ({ need: capital(said(g?.need, 120)), must: g?.must === true, step: said(g?.step, 240) })).map((/** @type {{step: string}} */ g) => ({ ...g, step: !g.step || claims(g.step) || invents(g.step, resume) ? HONEST_STEP : g.step })).filter((/** @type {{need: string}} */ g) => !UNSHOWN.test(g.need)).filter(once).slice(0, 5);
   const summary = said(v.summary, 400);
   // Praise that nothing in the resume supports is worse than no answer.
   if (!summary || (v.verdict === 'strong' && !matches.length)) return null;
@@ -105,7 +107,7 @@ async function take(db, key, max) {
 const giveBack = (/** @type {import('./db.js').Tx} */ db, /** @type {string} */ key) =>
   db.query(`update rate_limits set n = greatest(n - 1, 0) where key = $1 and window_start = ${TODAY}`, [key]);
 
-/** Asks each model in turn until one gives a usable answer. @param {string} resume @param {string} job @param {typeof fetch} fetcher @returns {Promise<{answer?: any, wait: number}>} The answer, or how many seconds until a model is free again when all are used up. */
+/** Asks each model in turn until one gives a usable answer. @param {string} resume @param {string} job @param {typeof fetch} fetcher @returns {Promise<{answer?: any, model?: string, wait: number}>} The answer, or how many seconds until a model is free again when all are used up. */
 async function ask(resume, job, fetcher) {
   /** @type {number[]} */
   const waits = [];
@@ -134,7 +136,7 @@ async function ask(resume, job, fetcher) {
       console.log('ai check:', model, choice?.finish_reason, body?.usage?.prompt_tokens, body?.usage?.completion_tokens);
       if (choice?.finish_reason !== 'stop') continue;
       const answer = JSON.parse(choice.message.content);
-      if (answer?.readable === false || checked(answer, resume)) return { answer, wait: 0 };
+      if (answer?.readable === false || checked(answer, resume)) return { answer, model, wait: 0 };
     } catch (err) { console.error('ai check:', model, err instanceof Error ? err.name : 'failed'); }
   }
   return { wait: waits.length === MODELS.length ? Math.min(...waits) : 0 };
@@ -142,7 +144,7 @@ async function ask(resume, job, fetcher) {
 
 /**
  * @param {import('./db.js').Database} db @param {import('./auth.js').User} user @param {any} body @param {string} ip @param {typeof fetch} [fetcher]
- * @returns {Promise<{fit: import('../shared/fit.js').Fit, left: number} | {need: 'job'}>}
+ * @returns {Promise<{fit: import('../shared/fit.js').Fit, left: number, model?: string} | {need: 'job'}>}
  */
 export async function aiFit(db, user, body, ip, fetcher = fetch) {
   const resume = withoutContacts(text(body.resume, 'Your resume', { min: 200, max: 20_000, lines: true })).slice(0, MAX_PART);
@@ -165,7 +167,7 @@ export async function aiFit(db, user, body, ip, fetcher = fetch) {
     await giveBack(db, mine);
     fail(429, 'All free AI checks for today are used. They come back at midnight.');
   }
-  const { answer, wait } = await ask(resume, job, fetcher);
+  const { answer, model, wait } = await ask(resume, job, fetcher);
   const fit = checked(answer, resume);
   if (!fit || answer.readable === false) {
     // Nothing was answered, so it costs the student nothing.
@@ -180,5 +182,5 @@ export async function aiFit(db, user, body, ip, fetcher = fetch) {
     fit.warnings = rules.warnings;
     if (rules.verdict === 'stretch') fit.verdict = 'stretch';
   }
-  return { fit, left: perStudent() - used };
+  return { fit, left: perStudent() - used, model };
 }
