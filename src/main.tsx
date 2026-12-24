@@ -5,6 +5,7 @@ import './index.css'
 import App from './App.tsx'
 import { startRipples } from './lib/motion'
 import { matchStatusBar } from './lib/device'
+import { firstFeed } from './lib/api'
 
 // Links shared from the previous version used #opportunity= and #company=.
 const old = window.location.hash.match(/^#(opportunity|company)=([\w%-]+)$/)
@@ -27,6 +28,13 @@ startRipples()
 
 // Offline use and alerts. An app can stay open for days, so it asks for updates itself.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // The saved copy opens at once. When a newer version arrives in the first seconds,
+  // before anything was touched, show that one; otherwise it waits for the next visit.
+  if (navigator.serviceWorker.controller) {
+    let touched = false
+    for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => { touched = true }, { once: true, capture: true, passive: true })
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!touched && performance.now() < 20_000) window.location.reload() }, { once: true })
+  }
   window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').then((reg) => {
     let asked = Date.now()
     document.addEventListener('visibilitychange', () => {
@@ -37,10 +45,10 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   }, () => { /* private windows may refuse it; the site works without */ }))
 }
 
-createRoot(document.getElementById('root')!).render(
+void firstFeed().then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
     {/* Page visits only: searches and links to a person or role stay out of the statistics. */}
     <Analytics beforeSend={(event) => ({ ...event, url: event.url.split(/[?#]/)[0] })} />
   </StrictMode>,
-)
+))

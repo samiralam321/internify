@@ -1,9 +1,10 @@
 import { Bookmark } from 'lucide-react';
+import { memo } from 'react';
 import { tick } from '../lib/device';
 import { ago, closes } from '../lib/format';
 import { asItem, batchText, KIND, payText } from '../lib/role';
 import { say } from '../lib/snack';
-import { track, untrack, useTracker } from '../lib/tracker';
+import { track, untrack, useKept } from '../lib/tracker';
 import type { LiveRole } from '../types/live';
 import { Mark } from './Mark';
 
@@ -13,14 +14,14 @@ interface Props {
   isNew: boolean;
   /** Shown in the side panel or the sheet. */
   open: boolean;
-  onOpen: () => void;
+  onOpen: (id: string) => void;
   /** Some verified employee at this company can refer. */
   canRefer: boolean;
 }
 
 /** One line of the list. The whole row opens the role; the bookmark is the only other target. */
-export function RoleRow({ role, now, isNew, open, onOpen, canRefer }: Props) {
-  const kept = useTracker()[role.id];
+export const RoleRow = memo(function RoleRow({ role, now, isNew, open, onOpen, canRefer }: Props) {
+  const kept = useKept(role.id);
   const saved = Boolean(kept);
   const flip = () => {
     tick();
@@ -31,7 +32,7 @@ export function RoleRow({ role, now, isNew, open, onOpen, canRefer }: Props) {
     <li className={`role${open ? ' open' : ''}`} id={`role-${role.id}`}>
       <Mark name={company || role.title} slug={role.companySlug} logo={role.logo} />
       <div className="what">
-        <button type="button" className="name" aria-current={open ? 'true' : undefined} onClick={onOpen}>{role.title}</button>
+        <button type="button" className="name" aria-current={open ? 'true' : undefined} onClick={() => onOpen(role.id)}>{role.title}</button>
         {isNew && <span className="new">New</span>}
         <p className="where">{company && <b>{company}</b>}{company && '\u00a0· '}{[KIND[role.kind], role.location].filter(Boolean).join('\u00a0· ')}</p>
       </div>
@@ -50,4 +51,4 @@ export function RoleRow({ role, now, isNew, open, onOpen, canRefer }: Props) {
       </button>
     </li>
   );
-}
+});

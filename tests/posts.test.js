@@ -5,9 +5,9 @@ import { resolveLink } from '../server/links.js';
 import { curate, extractPosts, labelDestination, monthlyRupees, parseBatches, parseDeadline, parsePost } from '../server/posts.js';
 
 const at = '2026-12-20T10:00:00.000Z';
-const post = (text, extra = {}) => ({ channel: 'demo_channel', messageId: 7, postedAt: at, text, ...extra });
+const post = (text, extra = {}) => ({ source: 'demo_source', messageId: 7, postedAt: at, text, ...extra });
 const wrap = (id, html, time = at, cls = '') =>
-  `<div class="site_widget_message_wrap"><div class="site_widget_message ${cls}" data-post="demo_channel/${id}"><div class="site_widget_message_text js-message_text" dir="auto">${html}</div><time datetime="${time}"></time></div></div>`;
+  `<div class="site_widget_message_wrap"><div class="site_widget_message ${cls}" data-post="demo_source/${id}"><div class="site_widget_message_text js-message_text" dir="auto">${html}</div><time datetime="${time}"></time></div></div>`;
 
 test('reads the "X is hiring for Y" format', () => {
   const [job] = parsePost(post('Nudge Is Hiring For Software Engineering Intern\nBatch: 2027, 2026\nStipend: ₹20k to ₹30k / Month\n\nLink: https://nudge.keka.com/careers/jobdetails/94987'));
@@ -16,7 +16,6 @@ test('reads the "X is hiring for Y" format', () => {
   assert.equal(job.kind, 'internship');
   assert.deepEqual(job.batches, [2026, 2027]);
   assert.equal(job.payMonthly, 30000);
-  assert.equal(job.postUrl, 'https://posts.example/demo_channel/7');
 });
 
 test('reads the labelled "Company / Role" format', () => {
@@ -96,7 +95,7 @@ test('batches', () => {
 test('html: decodes entities, keeps full hrefs, skips pinned notices', () => {
   const posts = extractPosts(
     wrap(1, 'R&amp;D Is Hiring For Intern<br/>Link: <a href="https://a.example/very/long?x=1&amp;y=2">https://a.example/very…</a>') +
-    wrap(2, 'Channel pinned «x»', at, 'service_message'));
+    wrap(2, 'Someone pinned «x»', at, 'service_message'));
   assert.equal(posts.length, 1);
   assert.match(posts[0].text, /^R&D Is Hiring/);
   assert.match(posts[0].text, /https:\/\/a\.example\/very\/long\?x=1&y=2$/);
@@ -121,15 +120,17 @@ test('short links: follows only known shorteners and survives failure', async ()
   assert.equal(await resolveLink('https://tinyurl.com/t3', evil), 'https://tinyurl.com/t3');
 });
 
-test('feed: one channel down still serves the other; all down serves the last good copy', async () => {
+process.env.FEED_SOURCES = 'https://posts.example/s/first_source, https://posts.example/s/second_source,not an address,https://posts.example/s/third_source';
+
+test('feed: one source down still serves the others; all down serves the last good copy', async () => {
   resetFeedMemory();
   const page = wrap(9, 'Nudge Is Hiring For Intern<br/>Link: <a href="https://nudge.keka.com/1">https://nudge.keka.com/1</a>');
-  const half = async (url) => (String(url).includes('source_two') ? new Response(String(url).includes('before') ? '' : page) : new Response('', { status: 500 }));
+  const half = async (url) => (String(url).includes('second_source') ? new Response(String(url).includes('before') ? '' : page) : new Response('', { status: 500 }));
   const now = Date.parse(at);
   const feed = await getFeed({ now, fetcher: half });
   assert.equal(feed.jobs.length, 1);
   assert.deepEqual(feed.sources.map((s) => s.ok), [false, true, false]);
-  assert.doesNotMatch(JSON.stringify(feed), /source_two|source_one|source_three|t\.me|demo_channel/i);
+  assert.doesNotMatch(JSON.stringify(feed), /_source|posts\.example/i);
   const down = async () => { throw new Error('offline'); };
   const stale = await getFeed({ now: now + 600_000, fetcher: down });
   assert.equal(stale.fetchedAt, feed.fetchedAt);
@@ -137,14 +138,24 @@ test('feed: one channel down still serves the other; all down serves the last go
   await assert.rejects(getFeed({ now, fetcher: down }));
 });
 
-test('visitors never see which channel a role came from', () => {
-  const [job] = parsePost(post('Company: Acme\nRole: SDE Intern\nApply: https://acme.com/jobs/1?id=5&utm_source=x&utm_campaign=Demo_Channel'));
-  const out = anonymous(job, ['demo_channel']);
+test('feed: with no sources set, the employers’ own lists still fill the page', async () => {
+  const kept = process.env.FEED_SOURCES;
+  process.env.FEED_SOURCES = '';
+  resetFeedMemory();
+  const feed = await getFeed({ now: Date.parse(at), fetcher: async () => { throw new Error('nothing should be read'); } });
+  assert.deepEqual([feed.jobs, feed.sources], [[], []]);
+  process.env.FEED_SOURCES = kept;
+  resetFeedMemory();
+});
+
+test('visitors never see where a role was found', () => {
+  const [job] = parsePost(post('Company: Acme\nRole: SDE Intern\nApply: https://acme.com/jobs/1?id=5&utm_source=x&utm_campaign=Demo_Source'));
+  const out = anonymous(job, ['demo_source']);
   assert.equal(out.applyUrl, 'https://acme.com/jobs/1?id=5');
   assert.match(out.id, /^[0-9a-f]{12}$/);
-  assert.ok(!('channel' in out) && !('postUrl' in out));
-  // A link that itself names the channel cannot be cleaned, so the role is left out.
-  assert.equal(anonymous({ ...job, applyUrl: 'https://www.linkedin.com/posts/someone_demo-channel-share-1' }, ['demo_channel']), null);
+  assert.ok(!('source' in out));
+  // A link that itself names the source cannot be cleaned, so the role is left out.
+  assert.equal(anonymous({ ...job, applyUrl: 'https://www.linkedin.com/posts/someone_demo-source-share-1' }, ['demo_source']), null);
 });
 
 test('a look-alike address is never labelled as the company', () => {
@@ -160,8 +171,8 @@ test('a look-alike address is never labelled as the company', () => {
 
 test('a shared link still works after the same job is posted again', () => {
   const [a] = parsePost(post('Company: Acme\nRole: SDE\nApply: https://acme.com/jobs/1'));
-  const [b] = parsePost(post('Company: Acme\nRole: SDE\nApply: https://acme.com/jobs/1?utm_source=z', { messageId: 99, channel: 'other_channel' }));
-  assert.equal(anonymous(a, ['demo_channel']).id, anonymous(b, ['demo_channel']).id);
+  const [b] = parsePost(post('Company: Acme\nRole: SDE\nApply: https://acme.com/jobs/1?utm_source=z', { messageId: 99, source: 'other_source' }));
+  assert.equal(anonymous(a, ['demo_source']).id, anonymous(b, ['demo_source']).id);
 });
 
 test('a flood of visits causes one read, and a failure is not retried in a rush', async () => {

@@ -36,6 +36,8 @@ const store = createStore<Items>('internify:tracker', {}, (v): v is Items =>
 const goneStore = createStore<Gone>('internify:tracker-gone', {}, (v): v is Gone => isMap(v) && Object.values(v).every((t) => typeof t === 'string'));
 
 export const useTracker = store.use;
+/** One role's entry, if it is kept. */
+export const useKept = (id: string): Tracked | undefined => store.usePart((items) => items[id]);
 export const useGone = goneStore.use;
 export const copyOf = () => ({ items: store.get(), gone: goneStore.get() });
 export function replaceAll({ items, gone }: { items: Items; gone: Gone }) {

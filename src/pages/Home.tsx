@@ -1,5 +1,5 @@
 import { RefreshCw, Search, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertButton } from '../components/AlertButton';
 import { LinkedInRow } from '../components/LinkedInRow';
 import { PullToRefresh } from '../components/PullToRefresh';
@@ -35,6 +35,21 @@ function dayGroup(iso: string, now: number) {
   if (days <= 0) return 'Posted today';
   if (days === 1) return 'Yesterday';
   return days < 7 ? 'Earlier this week' : days < 14 ? 'Last week' : 'Older, still listed';
+}
+
+/** Rows drawn before anything else, enough to fill a tall screen. The rest follow at once, without holding up a tap. */
+const FIRST_ROWS = 10;
+
+interface Group { label: string; roles: LiveRole[] }
+function firstOf(groups: Group[], limit: number): Group[] {
+  const out: Group[] = [];
+  let left = limit;
+  for (const g of groups) {
+    if (left <= 0) break;
+    out.push({ label: g.label, roles: g.roles.slice(0, left) });
+    left -= g.roles.length;
+  }
+  return out;
 }
 
 function BatchPicker({ batch }: { batch: Batch }) {
@@ -120,7 +135,7 @@ export function Home() {
 
   // A wide screen always shows one role beside the list.
   const shown = feed?.jobs.find((j) => j.id === linked) ?? (wide ? roles[0] : undefined);
-  const openRole = (id: string) => setQuery({ role: id }, { layer: !wide });
+  const openRole = useCallback((id: string) => setQuery({ role: id }, { layer: !wide }), [wide]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -155,7 +170,7 @@ export function Home() {
   }, [phone]);
 
   const groups = useMemo(() => {
-    const out: { label: string; roles: LiveRole[] }[] = [];
+    const out: Group[] = [];
     for (const r of roles) {
       const label = sort === 'new' ? dayGroup(r.postedAt, now) : sort === 'pay' ? 'Highest pay first' : 'Closing soonest first';
       if (out.at(-1)?.label === label) out.at(-1)?.roles.push(r); else out.push({ label, roles: [r] });
@@ -163,12 +178,21 @@ export function Home() {
     return out;
   }, [roles, sort, now]);
 
+  // The first screen is drawn alone, then the whole list. After that, a tap on a
+  // filter answers at once and the list follows it.
+  const [whole, setWhole] = useState(Boolean(linked));
+  const ready = Boolean(feed);
+  useEffect(() => { if (ready) startTransition(() => setWhole(true)); }, [ready]);
+  const latest = useMemo(() => (whole ? groups : firstOf(groups, FIRST_ROWS)), [groups, whole]);
+  const later = useDeferredValue(latest);
+  const drawn = later.length ? later : latest;
+
   const down = feed?.sources.filter((s) => !s.ok) ?? [];
   const filtered = Boolean(q || kind || remote || paid);
   const who = batch === 'all' ? 'across every batch' : `for the batch of ${batch}`;
   const refer = (r: LiveRole) => helpers.get(r.companySlug ?? '') ?? 0;
   const row = (r: LiveRole) => (
-    <RoleRow key={r.id} role={r} now={now} open={shown?.id === r.id} onOpen={() => openRole(r.id)}
+    <RoleRow key={r.id} role={r} now={now} open={shown?.id === r.id} onOpen={openRole}
       isNew={Boolean(lastVisit && r.firstPostedAt > lastVisit)} canRefer={Boolean(refer(r))} />
   );
   const detail = shown && <RoleDetail key={shown.id} role={shown} batch={batch} now={now} helpers={refer(shown)} />;
@@ -235,9 +259,9 @@ export function Home() {
           )}
           {linked && feed && !linkedReady && <p className="note" style={{ marginTop: '1.25rem' }}>The role you followed has closed or is too old to list. Here is what is open now.</p>}
           {pinned && <><h2 className="day">Shared with you</h2><ul>{row(pinned)}</ul></>}
-          {groups.map((g, i) => <div key={g.label}><h2 className="day">{g.label}</h2><ul>{g.roles.map(row)}</ul>{i === 0 && <LinkedInRow words={q} />}</div>)}
-          {feed && !groups.length && <LinkedInRow words={q} />}
-          {feed && !roles.length && !pinned && (
+          {drawn.map((g, i) => <div key={g.label}><h2 className="day">{g.label}</h2><ul>{g.roles.map(row)}</ul>{i === 0 && <LinkedInRow words={q} />}</div>)}
+          {feed && !drawn.length && <LinkedInRow words={q} />}
+          {feed && !drawn.length && !roles.length && !pinned && (
             <div className="empty">
               <h2>{filtered ? 'Nothing matches those filters' : `Nothing open ${who} right now`}</h2>
               <p>{filtered ? 'Remove a filter or search for something broader.' : 'New posts appear here on their own. You can look at every batch in the meantime.'}</p>

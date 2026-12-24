@@ -1,5 +1,4 @@
-// Reads public Source channel previews (https://posts.example/s/<channel>) and turns
-// free-form posts into structured roles. No bot token or login is needed.
+// Turns free-form job posts from public pages into structured roles. No login is needed.
 import { COMPANIES, hostBelongsTo, resolveCompany } from './companies.js';
 
 const DAY = 86_400_000;
@@ -19,12 +18,12 @@ export function decodeEntities(/** @type {string} */ s) {
 }
 
 /**
- * Split a channel preview page into plain-text posts.
+ * Split a public page into plain-text posts.
  * @param {string} html
  */
 export function extractPosts(html) {
   const posts = [];
-  for (const block of html.split('site_widget_message_wrap').slice(1)) {
+  for (const block of html.split(/class="[a-z]+_widget_message_wrap\b/).slice(1)) {
     if (/\bservice_message\b/.test(block)) continue;
     const ref = block.match(/data-post="([\w]+)\/(\d+)"/);
     const time = block.match(/<time[^>]*datetime="([^"]+)"/);
@@ -33,17 +32,17 @@ export function extractPosts(html) {
     const text = decodeEntities(
       body[1]
         .replace(/<br\s*\/?>/gi, '\n')
-        // Source shortens long link text, so always keep the real href.
+        // Long link text is shortened on the page, so always keep the real href.
         .replace(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href, label) => {
           const plain = label.replace(/<[^>]+>/g, '');
           return /^https?:/i.test(href) ? (/^(https?:|www\.)/i.test(plain) || !plain ? href : `${plain} ${href}`) : plain;
         })
         .replace(/<[^>]+>/g, ''),
     )
-      // Channels style text with maths-alphabet letters and invisible joiners.
+      // Some posts style text with maths-alphabet letters and invisible joiners.
       .normalize('NFKC')
       .replace(/[\u200b-\u200f\u2060-\u206f\ufeff]/g, '');
-    posts.push({ channel: ref[1], messageId: Number(ref[2]), postedAt: new Date(time[1]).toISOString(), text });
+    posts.push({ source: ref[1], messageId: Number(ref[2]), postedAt: new Date(time[1]).toISOString(), text });
   }
   return posts;
 }
@@ -173,7 +172,7 @@ export function kindOf(/** @type {string} */ title, /** @type {string} */ pay, /
 /**
  * Turn one post into zero or more roles. Greetings, promotions and posts
  * without an application link return an empty list.
- * @param {{channel: string, messageId: number, postedAt: string, text: string}} post
+ * @param {{source: string, messageId: number, postedAt: string, text: string}} post
  */
 export function parsePost(post) {
   const posted = new Date(post.postedAt);
@@ -215,7 +214,7 @@ export function parsePost(post) {
   const structured = Boolean(f.company || f.role || f.challenge || head.company || f.batch || f.pay);
   if (!structured) return [];
 
-  // Channels edit a post to say "Closed". It then counts as past its last date,
+  // An owner may edit a post to say "Closed". It then counts as past its last date,
   // which also takes down the same opening posted elsewhere without a date.
   const closed = lines.some((l) => CLOSED.test(l));
   const listed = lines.filter((l) => /^[-•]\s*\p{L}/u.test(l));
@@ -245,7 +244,7 @@ export function parsePost(post) {
       ? parseDeadline(own.deadline, posted)
       : closingSoon ? new Date(posted.getTime() + DAY).toISOString() : null;
     jobs.push({
-      id: `${post.channel.toLowerCase()}-${post.messageId}${multi ? `-${k + 1}` : ''}`,
+      id: `${post.source.toLowerCase()}-${post.messageId}${multi ? `-${k + 1}` : ''}`,
       title: title.slice(0, 140),
       company: company?.name ?? null,
       companySlug: company?.slug ?? null,
@@ -266,8 +265,7 @@ export function parsePost(post) {
       official: false,
       postedAt: post.postedAt,
       firstPostedAt: post.postedAt,
-      channel: post.channel,
-      postUrl: `https://posts.example/${post.channel}/${post.messageId}`,
+      source: post.source,
     });
   }
   return jobs;

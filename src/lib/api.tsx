@@ -42,6 +42,24 @@ function cachedFeed(): Feed | null {
   } catch { return null; }
 }
 
+/** Roles that did not change stay the same objects, so their rows are not drawn again at every check. */
+function keepSame(fresh: Feed, shown: Feed | null): Feed {
+  if (!shown) return fresh;
+  const old = new Map(shown.jobs.map((j) => [j.id, j]));
+  const jobs = fresh.jobs.map((j) => { const was = old.get(j.id); return was && JSON.stringify(was) === JSON.stringify(j) ? was : j; });
+  return { ...fresh, jobs: jobs.length === shown.jobs.length && jobs.every((j, i) => j === shown.jobs[i]) ? shown.jobs : jobs };
+}
+
+/** The list is asked for before the page is drawn, together with the copy index.html already started to load. */
+let early: Promise<Feed> | null = getJson<Feed>('/api/jobs');
+early.catch(() => { /* reported by the page's own first load */ });
+let first = cachedFeed();
+
+/** Waits a moment for the first list when none was saved, so it can be part of the first picture. */
+export async function firstFeed(ms = 100) {
+  if (!first && early) first = await Promise.race([early, new Promise<null>((done) => { setTimeout(() => done(null), ms); })]).catch(() => null);
+}
+
 export interface FeedState {
   feed: Feed | null;
   error: string | null;
@@ -53,11 +71,11 @@ export interface FeedState {
 }
 
 function useFeedSource(): FeedState {
-  const [feed, setFeed] = useState<Feed | null>(cachedFeed);
+  const [feed, setFeed] = useState<Feed | null>(() => first);
   const [next, setNext] = useState<Feed | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const shown = useRef<Feed | null>(null);
+  const shown = useRef<Feed | null>(feed);
   const checkedAt = useRef(0);
   const busy = useRef(false);
   const hurried = useRef(0);
@@ -67,10 +85,13 @@ function useFeedSource(): FeedState {
     busy.current = true;
     setRefreshing(true);
     try {
-      const fresh = await getJson<Feed>('/api/jobs');
+      const asked = early ?? getJson<Feed>('/api/jobs');
+      early = null;
+      const answer = await asked;
       checkedAt.current = Date.now();
       setError(null);
-      try { localStorage.setItem(CACHE, JSON.stringify(fresh)); } catch { /* storage full or blocked */ }
+      try { localStorage.setItem(CACHE, JSON.stringify(answer)); } catch { /* storage full or blocked */ }
+      const fresh = keepSame(answer, shown.current);
       const known = new Set(shown.current?.jobs.map((j) => j.id));
       // Never move the list under someone who is reading it.
       if (hold && shown.current && fresh.jobs.some((j) => !known.has(j.id))) setNext(fresh);

@@ -14,6 +14,7 @@ export function localApi() {
   let ready = null;
 
   const prepare = async () => {
+    try { process.loadEnvFile('.env.local'); } catch { /* the site works without one */ }
     const [db, mail] = await Promise.all([load('server/db.js'), load('server/mail.js')]);
     process.env.AUTH_SECRET ||= randomBytes(32).toString('hex');
     if (!db.hasDatabase()) {

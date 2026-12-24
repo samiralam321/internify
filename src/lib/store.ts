@@ -25,5 +25,10 @@ export function createStore<T>(key: string, initial: T, check: (v: unknown) => v
     emit();
   };
   const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-  return { get, set, use: () => useSyncExternalStore(subscribe, get) };
+  return {
+    get, set,
+    use: () => useSyncExternalStore(subscribe, get),
+    /** Follows one part of the value, so a change elsewhere does not redraw what uses it. */
+    usePart: <P,>(part: (v: T) => P) => useSyncExternalStore(subscribe, () => part(value)),
+  };
 }
