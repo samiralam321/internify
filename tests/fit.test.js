@@ -192,3 +192,11 @@ test('finds the description and the hiring system', () => {
   assert.equal(sys('https://jobs.lever.co/%2e%2e/x'), null);
   assert.equal(sys('https://careers.acme.com/1'), null);
 });
+
+test('teams, degrees and a choice of languages are not a list of required skills', () => {
+  const must = (text) => readJob(text, 'Software Engineer').needs.filter((n) => n.level === 2).map((n) => n.any.join('/'));
+  assert.deepEqual(must('Skills exposure/Opportunity to work in areas such as: Full stack, AI/ML, Cloud, Salesforce\nRequirements:\nJava'), ['Java']);
+  assert.deepEqual(must('Requirements:\nData Science and Artificial Intelligence\nComputer Science, Information Technology\nSQL'), ['SQL']);
+  assert.deepEqual(must('Requirements:\nProficiency in Golang, Python, or another backend programming language'), ['Go/Python']);
+  assert.deepEqual(must('What do you need to bring:\nStrong machine learning skills\nPython'), ['Machine learning', 'Python']);
+});

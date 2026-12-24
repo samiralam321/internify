@@ -91,15 +91,19 @@ const NICE = /\b(?:prefer(?:red|ably|ence)?|nice[ -]to[ -]haves?|good[ -]to[ -]h
 const MUST = /\b(?:must|required|mandatory|essential|proficien\w+|strong (?:knowledge|understanding|command|foundation|grasp|programming|coding|skills)|hands-on|solid|expertise)\b/i;
 /** What a heading says about the lines below it. @param {string} h @returns {'nice' | 'must' | 'work' | 'skip' | null} */
 function sectionOf(h) {
+  // Teams a person might join, not skills they need.
+  if (/skills? exposure|opportunit\w+ to work|areas such as/i.test(h)) return 'skip';
   if (NICE.test(h) || /\bpreferred|stand out|even better/i.test(h)) return 'nice';
-  if (/about you|who you are|requirement|qualif|must[ -]have|what (?:we|you|you'll|you will)\b.*\b(?:look|need|bring|have)|looking for|\bskills?\b|eligib|expertise|minimum|you have|ideal candidate|who can apply|education|experience/i.test(h)) return 'must';
+  if (/about you|who you are|requirement|qualif|must[ -]have|what (?:do |does )?(?:we|you|you'll|you will|it takes?)\b.*\b(?:look|need|bring|have)|looking for|\bskills?\b|eligib|expertise|minimum|you have|ideal candidate|who can apply|education|experience/i.test(h)) return 'must';
   if (/responsib|what you|about the (?:role|job|position|team|project)|the (?:role|opportunity|job)|your (?:role|impact|work)|day[ -]to[ -]day|duties|job (?:summary|description|overview|purpose)|general summary|role (?:purpose|overview|summary)|you(?:'ll| will)/i.test(h)) return 'work';
   if (/^about\b|\bwhy\b|benefits?|perks|we offer|equal|diversity|culture|life at|our (?:values|story|company|mission)|privacy|disclaimer|accommodation|highlights|who we are|company|how to apply|stipend|compensation|location|department|interview/i.test(h)) return 'skip';
   return null;
 }
+/** A list of degrees, such as "Data Science and Artificial Intelligence", names no skills. */
+const BRANCH = /^(?=.*\b(?:science|technology|mathematics|engineering)\b)(?:(?:computer|data|information|artificial|intelligence|machine|learning|science|technology|mathematics|computing|electronics|electrical|communications?|engineering|ai|ml|and|or)\b|[\s,&/().-])+$/i;
 /** A company describing itself, not the job. */
 const BLURB = /\b(?:NYSE|NASDAQ)\b|\b(?:is|are) (?:a|an|the|one of the)\b.{0,80}\b(?:company|leaders?|leading|provider|pioneers?)\b|^join us\b|recruitment (?:fraud|scam|agenc)/i;
-const ONE_OF = /\b(?:one or more|any(?: one)?(?: of)?|at least one|one of|either|such as|like|e\.?g\.?|for example|similar|equivalent|etc|or other|including)\b/i;
+const ONE_OF = /\b(?:one or more|any(?: one)?(?: of)?|at least one|one of|either|such as|like|e\.?g\.?|for example|similar|equivalent|etc|or (?:an)?other|including)\b/i;
 
 /** "Java or Go, SQL and Docker" is one choice and two more skills. @template {{from: number, to: number}} T @param {T[]} run @param {string} part @returns {T[][]} */
 function splitList(run, part) {
@@ -138,7 +142,7 @@ export function readJob(text, title = '') {
     const grade = line.match(/\b(\d(?:\.\d{1,2})?)\s*(?:\/\s*10\s*)?\+?\s*c?gpa\b/i) ?? line.match(/\bc?gpa\b[^\d\n]{0,30}(\d(?:\.\d{1,2})?)(?![\d%])/i);
     if (grade && Number(grade[1]) >= 5) cgpa ??= Number(grade[1]);
     if (/graduat|batch|pass(?:ed)?[ -]?out|passing out|class of/i.test(line)) for (const [y] of line.matchAll(/\b20[2-3]\d\b/g)) batches.add(Number(y));
-    if (here === 'skip' || BLURB.test(line)) continue;
+    if (here === 'skip' || BLURB.test(line) || BRANCH.test(line)) continue;
     for (const part of line.split(/[;•➢]|\.(?=\s+[A-Z])/)) {
       const span = part.match(/\b(\d{1,2})\s*(?:(?:-|to)\s*\d{1,2}\s*)?\+?\s*(?:years?|yrs?)\b/i);
       if (span && (/experience|\bexp\b/i.test(part) || part.length < 25) && !/\bold\b|founded|over the/i.test(part)) years.push(Number(span[1]));
@@ -184,6 +188,34 @@ export function readJob(text, title = '') {
     cgpa, years: years.length ? Math.min(...years) : null,
     batches: [...batches].sort(), phd: /\bph\.?\s?d\b/i.test(title), master: /\bmust\b[^.\n]*\bmaster'?s\b/i.test(tidy(text)) && !/\bbachelor/i.test(text),
   };
+}
+
+/**
+ * Makes a long job page fit, by leaving out the least useful lines and not simply the last ones.
+ * Requirements stay longest, then what is welcome, then the work. The company's story goes first.
+ * @param {string} text @param {number} max
+ */
+export function essentials(text, max) {
+  if (text.length <= max) return text;
+  const worth = { must: 0, nice: 1, work: 2, skip: 4 };
+  /** @type {keyof typeof worth | null} */
+  let section = null;
+  const lines = text.split(/\n+/).map((raw) => raw.trim()).filter(Boolean).map((line, at) => {
+    const bare = line.replace(/^[\s*#>•·●▪◦‣○-]+/, '').replace(/[*#]+\s*$/, '').trim();
+    const lead = bare.match(/^([^:]{3,60}):\s*(.*)$/);
+    const kind = lead || (bare.length <= 60 && !/[.;,]$/.test(bare)) ? sectionOf(lead ? lead[1] : bare) : null;
+    if (kind && !lead?.[2]) section = kind;
+    // Before the first heading most pages describe the company, but some never use headings.
+    return { line: line.slice(0, 900), at, rank: BLURB.test(bare) ? 4 : kind ? worth[kind] : section ? worth[section] : 3 };
+  });
+  let left = max;
+  const kept = new Set();
+  for (const l of [...lines].sort((a, b) => a.rank - b.rank || a.at - b.at)) {
+    if (l.line.length + 1 > left) continue;
+    left -= l.line.length + 1;
+    kept.add(l.at);
+  }
+  return lines.filter((l) => kept.has(l.at)).map((l) => l.line).join('\n');
 }
 
 /** Words that companies also use about themselves count only when the job's title is about that work. @type {Record<string, RegExp>} */
@@ -262,6 +294,23 @@ function readResume(text) {
   return { has, year, cgpa: grades.length ? Math.max(...grades) : null, figures, words: text.split(/\s+/).length };
 }
 
+const FILLER = /\b(?:a|an|the|and|or|of|in|with|to|for|any|other|one|another|some|using|use|hands-on|basics?|good|strong|solid|working|practical|knowledge|understanding|familiarity|familiar|experience|exposure|proficien\w+|skills?|abilit\w+|fundamentals?|concepts?|programming|coding|languages?|frameworks?|tools?|development|basic|control|version|similar|equivalent|required)\b/gi;
+/** The skills a few words name, and whether they say anything else. @param {string} words */
+export function named(words) {
+  const found = skillsIn(tidy(words));
+  let rest = tidy(words);
+  for (const f of [...found].reverse()) rest = `${rest.slice(0, f.from)} ${rest.slice(f.to)}`;
+  return { skills: [...new Set(found.map((f) => f.name))], only: found.length > 0 && !/[\p{L}\p{N}]/u.test(rest.replace(FILLER, ' ')) };
+}
+/** Every skill a resume shows, also those that come with another one. @param {string} resume */
+export const skillsOf = (resume) => new Set(readResume(resume).has.keys());
+/** What to do about a missing skill, starting from what the student knows. @param {string} name @param {Set<string>} has */
+export function stepFor(name, has) {
+  const { near, group } = get(name);
+  const close = near && [...has].find((k) => get(k).near === near);
+  return close ? `You know ${close}, which is close. Learn how ${lower(name)} differs and use it in one project.` : STEP[group](lower(name));
+}
+
 /**
  * Compares a resume with what a job asks for.
  * @param {Job} job @param {string} resume @param {number[]} [batches] The years on the role itself, which count more than those in its text. @returns {Fit}
@@ -289,10 +338,9 @@ export function compare(job, resume, batches = []) {
       matches.push({ need: n.any.length > 1 ? listed(mine.slice(0, 3), 'and') : label(n), quote: at.quote });
     } else {
       if (n.level === 2) missing += 1;
-      const near = n.any.map((a) => get(a).near).filter(Boolean);
-      const close = [...me.has.keys()].find((k) => near.includes(get(k).near));
-      const first = lower(n.any[0]);
-      gaps.push({ need: label(n), must: n.level === 2, step: close ? `You know ${close}, which is close. Learn how ${first} differs and use it in one project.` : STEP[get(n.any[0]).group](first) });
+      const has = new Set(me.has.keys());
+      const best = n.any.find((a) => get(a).near && [...has].some((k) => get(k).near === get(a).near)) ?? n.any[0];
+      gaps.push({ need: label(n), must: n.level === 2, step: stepFor(best, has) });
     }
   }
 

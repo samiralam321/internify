@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { POST } from '../api/fit.js';
 import { resetFeedMemory } from '../server/feed.js';
-import { aiFit, checked, withoutContacts } from '../server/ai.js';
+import { aiFit, checked, settle, withoutContacts } from '../server/ai.js';
+import { compare, essentials, readJob } from '../shared/fit.js';
 import { forgetJobTexts } from '../server/jobtext.js';
 import { db, idOf, read, setup, signIn } from './helpers.js';
 
@@ -191,4 +192,67 @@ test('unsupported praise is not shown, and ordinary numbers are kept', () => {
   assert.equal(checked({ ...GOOD, tips: ['Same', 'Same'] }, RESUME).tips.length, 1);
   for (const keep of ['2023 - 2027', 'CGPA 8.45, 92.6%', '10,000 users', 'Jan 2024 to Mar 2025']) assert.equal(withoutContacts(keep), keep);
   for (const drop of ['9876543210', '+91-98765-43210', '(+91) 98765 43210', '098765 43210']) assert.match(withoutContacts(drop), /phone/);
+});
+
+const PAGE = `Requirements
+Strong knowledge of data structures and REST APIs
+Proficiency in Go, Python, or another programming language
+Good to have
+Docker and Kafka`;
+/** What a student sees after the fixed rules looked at the answer of the AI. */
+const settled = (answer, page = PAGE, resume = RESUME) => {
+  const job = readJob(page, 'Backend Intern');
+  return settle(checked({ ...GOOD, matches: [{ need: 'Go', quote: 'Built a queue service in Go' }], gaps: [], ...answer }, resume), job, compare(job, resume), resume);
+};
+const gap = (need, must = true, step = 'Practise it every week.') => ({ need, must, step });
+
+test('nothing the resume shows is called missing', () => {
+  const needs = (list) => settled({ gaps: list.map((n) => gap(n, false)) }).gaps.filter((g) => !g.must).map((g) => g.need);
+  assert.deepEqual(needs(['Go programming language', 'Basic knowledge of SQL', 'Go or Python', 'Proficiency in Golang']), []);
+  // This job takes any one of the two.
+  assert.deepEqual(needs(['Go and Python']), []);
+  for (const real of ['Advanced SQL tuning', 'Docker', 'Go and Docker', 'Docker/Linux containers', 'Talking to customers']) assert.deepEqual(needs([real]), [real]);
+});
+
+test('a skill that is only welcome is not called required, and required ones come first', () => {
+  const { gaps } = settled({ gaps: [gap('Kafka'), gap('Docker', true), gap('Data structures', false), gap('REST APIs')] });
+  assert.deepEqual(gaps.map((g) => [g.need, g.must]), [['REST APIs', true], ['Kafka', false], ['Docker', false], ['Data structures', false]]);
+});
+
+test('a required skill the AI left out is added, with something to do', () => {
+  const { gaps, verdict, summary } = settled({ gaps: [gap('Docker', false)] });
+  assert.deepEqual(gaps.map((g) => g.need), ['Data structures and algorithms', 'REST APIs', 'Docker']);
+  assert.ok(gaps.every((g) => g.step.length > 15));
+  assert.equal(verdict, 'possible');
+  assert.match(summary, /2 things it requires/);
+  assert.ok(settled({ gaps: ['A', 'B', 'C', 'D', 'E'].map((n) => gap(`Something ${n}`, false)) }).gaps.slice(0, 2).every((g) => g.must));
+  // Named by the AI as shown, so not added again.
+  assert.deepEqual(settled({ matches: [{ need: 'REST APIs and data structures', quote: 'Built a queue service in Go' }] }).gaps, []);
+});
+
+test('general advice is replaced by a step for that skill', () => {
+  const step = (need, resume) => settled({ gaps: [gap(need, false, 'Mention that you used it.')] }, PAGE, resume).gaps.find((g) => g.need === need).step;
+  assert.match(step('Kubernetes'), /beginner course on Kubernetes/);
+  assert.match(step('Java'), /^You know Go, which is close\. Learn how Java differs/);
+  assert.match(step('Talking to customers'), /^If you have done this/);
+});
+
+test('one line is not shown twice for the same skill, and a degree comes last', () => {
+  // As the real model answered.
+  const quote = 'Won a college hackathon with a bus tracking app written in Kotlin';
+  const { matches } = settled({ matches: [{ need: 'Final-year student (2027)', quote: 'graduating 2027' }, { need: 'Mobile app built with Kotlin', quote }, { need: 'Kotlin experience', quote }, { need: 'SQL', quote: 'SQL' }] });
+  assert.deepEqual(matches.map((m) => m.need), ['Mobile app built with Kotlin', 'SQL', 'Final-year student (2027)']);
+});
+
+test('the AI sees what a long job requires, however late the page says it', async () => {
+  const page = `About Acme\n${'Acme is proud of its long story and its many offices. '.repeat(16)}\n`.repeat(12) + 'What do you need to bring:\nStrong Rust programming skills\nGood to have\nTerraform\nOur benefits\n' + 'Lunch and a gym in every office. '.repeat(30);
+  assert.ok(page.length > 10_000);
+  const user = await userOf('j@example.org');
+  await aiFit(db, user, { ...good, job: page }, '1.1.1.6');
+  const sent = asked[0].body.messages[1].content;
+  assert.match(sent, /What do you need to bring:\nStrong Rust programming skills\nGood to have\nTerraform/);
+  assert.ok(sent.length < 6000 + RESUME.length + 200);
+  assert.equal(essentials(PAGE, 9000), PAGE);
+  assert.ok(essentials('One line without any end. '.repeat(900), 5000).length <= 5000);
+  assert.ok(essentials('One line without any end. '.repeat(900), 5000).length > 500);
 });

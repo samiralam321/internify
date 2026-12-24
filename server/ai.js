@@ -1,7 +1,7 @@
 // The deeper fit check: a free AI model on Groq compares a resume with one opening.
 // The resume is used for this one answer and never stored or logged here.
 // Without a key it is off, and the check on the student's own device still works.
-import { compare, readJob } from '../shared/fit.js';
+import { compare, essentials, named, readJob, skillsOf, stepFor } from '../shared/fit.js';
 import { fail, text } from './http.js';
 import { findRole, jobText } from './jobtext.js';
 import { limit } from './limits.js';
@@ -95,6 +95,45 @@ export function checked(v, resume) {
   return { verdict: rule ? 'stretch' : v.verdict, summary, warnings: rule ? [rule] : [], matches, gaps, tips: [...new Set(/** @type {string[]} */ (v.tips.map((/** @type {unknown} */ t) => said(t, 300)).filter((/** @type {string} */ t) => t && !claims(t) && !invents(t, resume))))].slice(0, 3) };
 }
 
+/** True of the student, but no skill, so it belongs below the skills. */
+const BACKGROUND = /\b(degree|bachelor\w*|b\.? ?tech|b\.? ?e|bca|mca|final.year|student|graduat\w*|cgpa|gpa|batch|enrol\w*|pursuing)\b/i;
+
+/**
+ * Sets the answer right where fixed rules know better: nothing the resume shows is called missing, nothing that is
+ * only welcome is called required, and no required skill is left out.
+ * @param {import('../shared/fit.js').Fit} fit @param {import('../shared/fit.js').Job} job @param {import('../shared/fit.js').Fit} rules The answer of the fixed rules. @param {string} resume
+ */
+export function settle(fit, job, rules, resume) {
+  const has = skillsOf(resume);
+  const level = (/** @type {string} */ name) => Math.max(-1, ...job.needs.filter((n) => n.any.includes(name)).map((n) => n.level));
+  const matches = fit.matches.filter((m, i) => {
+    // The same line twice for one skill says nothing new.
+    const mine = named(m.need).skills;
+    return !fit.matches.slice(0, i).some((o) => o.quote === m.quote && named(o.need).skills.some((s) => mine.includes(s)));
+  });
+  matches.sort((a, b) => Number(BACKGROUND.test(a.need) && !named(a.need).skills.length) - Number(BACKGROUND.test(b.need) && !named(b.need).skills.length));
+
+  const gaps = fit.gaps.flatMap((g) => {
+    const { skills, only } = named(g.need);
+    const open = skills.filter((s) => !has.has(s));
+    const either = /\bor\b/i.test(g.need) || job.needs.some((n) => n.any.length > 1 && skills.every((s) => n.any.includes(s)));
+    if (only && (!open.length || (either && open.length < skills.length))) return [];
+    const levels = skills.map(level).filter((n) => n >= 0);
+    const step = g.step === HONEST_STEP && open.length ? stepFor(open[0], has) : g.step;
+    return [{ ...g, step, must: g.must && !(levels.length > 0 && Math.max(...levels) === 0) }];
+  });
+  const told = new Set([...gaps, ...matches].flatMap((x) => named(x.need).skills));
+  const added = rules.gaps.filter((g) => g.must && !named(g.need).skills.some((s) => told.has(s)));
+  // Required first. The sort keeps the order the AI chose within each kind.
+  const all = [...gaps, ...added].sort((a, b) => Number(b.must) - Number(a.must)).slice(0, 5);
+  const lacking = all.filter((g) => g.must);
+  const over = fit.verdict === 'strong' && lacking.length > 1;
+  return {
+    ...fit, matches, gaps: all,
+    ...(over && { verdict: /** @type {const} */ ('possible'), summary: `You have part of what this job asks for. ${lacking.length} things it requires are not in your resume yet.` }),
+  };
+}
+
 /* A day runs from midnight to midnight in India. */
 const TODAY = "to_timestamp(floor((extract(epoch from now()) + 19800) / 86400) * 86400 - 19800)";
 /** Takes one from today's allowance and says how many were used, or null when none is left. @param {import('./db.js').Tx} db @param {string} key @param {number} max */
@@ -159,7 +198,8 @@ export async function aiFit(db, user, body, ip, fetcher = fetch) {
   if (!details) return { need: 'job' };
   const title = role?.title ?? (body.title ? text(body.title, 'The title', { max: 200 }) : '');
   const facts = [title && `Title: ${title}`, role?.company && `Company: ${role.company}`, role?.location && `Place: ${role.location}`, role?.batches.length && `Open to these graduation years: ${role.batches.join(', ')}`, role?.eligibility && `Who can apply: ${role.eligibility}`];
-  const job = [...facts.filter(Boolean), '', withoutContacts(details)].join('\n').slice(0, MAX_PART);
+  const top = `${facts.filter(Boolean).join('\n')}\n\n`;
+  const job = top + essentials(withoutContacts(details), MAX_PART - top.length);
 
   const mine = `ai:${user.id}`;
   const used = await take(db, mine, perStudent()) ?? fail(429, `You have used your ${perStudent()} AI checks for today. They come back at midnight.`);
@@ -168,8 +208,8 @@ export async function aiFit(db, user, body, ip, fetcher = fetch) {
     fail(429, 'All free AI checks for today are used. They come back at midnight.');
   }
   const { answer, model, wait } = await ask(resume, job, fetcher);
-  const fit = checked(answer, resume);
-  if (!fit || answer.readable === false) {
+  const found = checked(answer, resume);
+  if (!found || answer.readable === false) {
     // Nothing was answered, so it costs the student nothing.
     await giveBack(db, mine);
     if (answer?.readable === false) return pasted ? fail(422, 'We could not read a job and a resume in that text. Check both and try again.') : { need: 'job' };
@@ -177,7 +217,9 @@ export async function aiFit(db, user, body, ip, fetcher = fetch) {
     return fail(503, 'The free AI is busy. Try again in a minute. This try was not counted.');
   }
   // Batch, CGPA and degree are facts, so the fixed rules decide them and not the model.
-  const rules = compare(readJob(details, title), resume, role?.batches);
+  const needs = readJob(details, title);
+  const rules = compare(needs, resume, role?.batches);
+  const fit = settle(found, needs, rules, resume);
   if (rules.warnings.length) {
     fit.warnings = rules.warnings;
     if (rules.verdict === 'stretch') fit.verdict = 'stretch';
