@@ -15,6 +15,10 @@ On Vercel these live in Project → Settings → Environment Variables. On your 
 | `GROQ_API_KEY` | Switches on the deeper AI check. Without it the button is hidden. |
 | `AI_PER_STUDENT`, `AI_PER_DAY` | Limits for that check, 10 and 150 by default. 0 turns it off. |
 
+## Going live
+
+Every push to `main` goes live on Vercel in about half a minute. Run `npm test` and `npm run build` first. A push to any other branch makes a private preview, which never sends alerts.
+
 ## Security rules to keep
 
 - Never list a referrer or show a student's details without the `LISTED` check in `server/referrals.js`.
