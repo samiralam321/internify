@@ -25,17 +25,11 @@ self.addEventListener('activate', (event) => {
 // Some servers add a Vary header that would make the browser ignore a saved file.
 const inApp = (key) => caches.match(key, { cacheName: APP, ignoreSearch: true, ignoreVary: true });
 
-/** The newest page when the network answers in time, otherwise the saved one. */
-async function page(request) {
-  const saved = async () => (await inApp('/')) ?? Response.error();
-  try {
-    const slow = new Promise((resolve) => { setTimeout(resolve, 3500); });
-    const fresh = await Promise.race([fetch(request), slow]);
-    return fresh ?? (await inApp('/')) ?? fetch(request);
-  } catch {
-    return saved();
-  }
-}
+/**
+ * The saved page opens at once, however slow the network is. The browser looks
+ * for a newer sw.js at every visit, and main.tsx then shows the new version.
+ */
+const page = async (request) => (await inApp('/')) ?? fetch(request);
 
 async function picture(request) {
   const cache = await caches.open(PICTURES);
@@ -55,7 +49,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
-    if (!url.pathname.startsWith('/api/')) event.respondWith(page(request));
+    if (!url.pathname.startsWith('/api/') && !/\.\w+$/.test(url.pathname)) event.respondWith(page(request));
   } else if (url.pathname === '/manifest.webmanifest') {
     // Android reads the app's name, icon and bar colour from here, so a saved copy is only for when there is no network.
     event.respondWith(fetch(request, { cache: 'no-cache' }).catch(async () => (await inApp(url.pathname)) ?? Response.error()));

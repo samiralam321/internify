@@ -299,7 +299,7 @@ export async function boardJobs(db, boards = BOARDS) {
       batches: j.batches, openToAll: false, eligibility: j.eligibility, pay: null, payMonthly: null, rewards: null,
       location: j.location, remote: j.remote, duration: null, deadline: j.deadline, closingSoon: false,
       applyUrl: j.url, applyHost: new URL(j.url).hostname.replace(/^www\./, ''), official: true,
-      postedAt: j.postedAt, firstPostedAt: j.postedAt, channel: '', postUrl: '', listed: /** @type {const} */ (true),
+      postedAt: j.postedAt, firstPostedAt: j.postedAt, source: '', listed: /** @type {const} */ (true),
     }));
   });
 }

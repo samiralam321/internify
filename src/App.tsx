@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
+import { Activity, Component, Suspense, lazy, memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApplyPrompt } from './components/ApplyPrompt';
 import { Footer } from './components/Footer';
 import { TrackerKeeper } from './components/Keep';
@@ -18,6 +18,8 @@ const LOAD = {
   GetApp: () => import('./pages/GetApp'),
   Privacy: () => import('./pages/Privacy'),
 };
+/** These two hold long lists. Once opened they stay ready in the background, so coming back is instant. */
+const KEPT = ['/', '/programs'];
 const PAGES: Record<string, { title: string; Page: React.ComponentType }> = {
   '/': { title: 'Internify: live internships and jobs for your batch', Page: Home },
   '/programs': { title: 'Yearly programs | Internify', Page: lazy(LOAD.Programs) },
@@ -46,11 +48,18 @@ class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
   }
 }
 
+const Shown = memo(function Shown({ path }: { path: string }) {
+  const page = Object.hasOwn(PAGES, path) ? PAGES[path] : undefined;
+  return <Guard><Suspense fallback={<div className="band opening" role="status"><span className="sr">Loading</span></div>}>{page ? <page.Page /> : <NotFound />}</Suspense></Guard>;
+});
+
 export function App() {
   const { path } = useRoute();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   const page = Object.hasOwn(PAGES, path) ? PAGES[path] : undefined;
+  const [kept, setKept] = useState<string[]>([]);
+  if (KEPT.includes(path) && !kept.includes(path)) setKept([...kept, path]);
   useEffect(() => applyBatchColour(), []);
   useEffect(() => {
     // Fetch the other tabs once this one is settled, so they open at once.
@@ -66,7 +75,8 @@ export function App() {
     <DataProvider>
       <Header />
       <main id="main" ref={main} tabIndex={-1} style={{ outline: 'none', minHeight: '70vh' }}>
-        <Guard key={path}><Suspense fallback={<div className="band opening" role="status"><span className="sr">Loading</span></div>}>{page ? <page.Page /> : <NotFound />}</Suspense></Guard>
+        {kept.map((p) => <Activity key={p} mode={p === path ? 'visible' : 'hidden'}><Shown path={p} /></Activity>)}
+        {!KEPT.includes(path) && <Shown key={path} path={path} />}
       </main>
       <Footer />
       <TrackerKeeper />

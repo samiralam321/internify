@@ -3,15 +3,13 @@ import { MAX_AGE_DAYS as LISTED_DAYS } from './boards.js';
 import { mapLimit, resolveLink } from './links.js';
 import { curate, extractPosts, labelDestination, linkKey, parsePost } from './posts.js';
 
-/** Add a channel here (or in FEED_SOURCES) and its posts join the feed. */
-const DEFAULT_CHANNELS = 'source_one,source_two,source_three';
-const PAGES_PER_CHANNEL = 3;
+const PAGES_PER_SOURCE = 3;
 const MAX_AGE_DAYS = 45;
 const FRESH_MS = 45_000;
 const HISTORY_MS = 10 * 60_000;
 
 /** @typedef {import('./posts.js').Job} Job */
-/** What visitors receive. It never says which channel a role came from. @typedef {Omit<Job, 'channel' | 'postUrl'>} PublicJob */
+/** What visitors receive. It never says where a role was found. @typedef {Omit<Job, 'source'>} PublicJob */
 /** @typedef {{fetchedAt: string, sources: {ok: boolean, latestPostAt: string | null, roles: number}[], jobs: PublicJob[]}} Feed */
 
 /** @type {{at: number, feed: Feed} | null} */
@@ -22,15 +20,16 @@ let failedAt = -Infinity;
 /** @type {Map<string, {at: number, posts: Map<number, Awaited<ReturnType<typeof fetchPage>>[number]>}>} */
 const history = new Map();
 
-export const channels = () =>
-  (process.env.FEED_SOURCES || DEFAULT_CHANNELS).split(',').map((c) => c.trim().replace(/^@/, '')).filter((c) => /^\w{4,32}$/.test(c)).slice(0, 8);
+/** Addresses of the public pages to read, from FEED_SOURCES. They are never written in the code, an answer or a log. */
+export const sourcePages = () =>
+  (process.env.FEED_SOURCES ?? '').split(',').map((s) => s.trim()).filter((s) => /^https:\/\/[\w.-]+(\/[\w-]+)+$/.test(s)).slice(0, 8);
 
-async function fetchPage(/** @type {string} */ channel, /** @type {number | null} */ before, /** @type {typeof fetch} */ fetcher) {
-  const url = `https://posts.example/s/${channel}${before ? `?before=${before}` : ''}`;
+async function fetchPage(/** @type {string} */ address, /** @type {number | null} */ before, /** @type {typeof fetch} */ fetcher) {
+  const url = `${address}${before ? `?before=${before}` : ''}`;
   for (let attempt = 0; ; attempt += 1) {
     try {
       const res = await fetcher(url, { headers: { 'accept-language': 'en' }, signal: AbortSignal.timeout(6000) });
-      if (!res.ok) throw new Error(`Source answered ${res.status}`);
+      if (!res.ok) throw new Error(`The page answered ${res.status}`);
       return extractPosts(await res.text());
     } catch (err) {
       if (attempt >= 1) throw err;
@@ -38,22 +37,22 @@ async function fetchPage(/** @type {string} */ channel, /** @type {number | null
   }
 }
 
-async function readChannel(/** @type {string} */ channel, /** @type {number} */ now, /** @type {typeof fetch} */ fetcher) {
+async function readSource(/** @type {string} */ address, /** @type {number} */ now, /** @type {typeof fetch} */ fetcher) {
   // New posts are always on the first page. Older pages change rarely, so they
   // are read every ten minutes, which lets the first page be read often.
-  const old = history.get(channel);
+  const old = history.get(address);
   if (old && now - old.at < HISTORY_MS && now >= old.at) {
-    for (const p of await fetchPage(channel, null, fetcher)) old.posts.set(p.messageId, p);
+    for (const p of await fetchPage(address, null, fetcher)) old.posts.set(p.messageId, p);
     return [...old.posts.values()];
   }
   /** @type {Awaited<ReturnType<typeof fetchPage>>} */
   const posts = [];
   let before = null;
   let whole = true;
-  for (let page = 0; page < PAGES_PER_CHANNEL; page += 1) {
+  for (let page = 0; page < PAGES_PER_SOURCE; page += 1) {
     let batch;
     try {
-      batch = await fetchPage(channel, before, fetcher);
+      batch = await fetchPage(address, before, fetcher);
     } catch (err) {
       if (page === 0) throw err;
       whole = false;
@@ -64,7 +63,7 @@ async function readChannel(/** @type {string} */ channel, /** @type {number} */ 
     before = Math.min(...batch.map((p) => p.messageId));
     if (now - Math.min(...batch.map((p) => Date.parse(p.postedAt))) > MAX_AGE_DAYS * 86_400_000) break;
   }
-  if (whole && posts.length) history.set(channel, { at: now, posts: new Map(posts.map((p) => [p.messageId, p])) });
+  if (whole && posts.length) history.set(address, { at: now, posts: new Map(posts.map((p) => [p.messageId, p])) });
   return posts;
 }
 
@@ -80,12 +79,12 @@ function withoutShareTags(/** @type {string} */ href) {
 }
 
 /**
- * Remove every trace of the source channel. Returns null when a role cannot be
- * shown without naming one, such as a link to the channel owner's own post.
+ * Remove every trace of where a role was found. Returns null when it cannot be
+ * shown without naming that place, such as a link to its owner's own post.
  * @param {Job} job @param {string[]} names @returns {PublicJob | null}
  */
 export function anonymous(job, names) {
-  const { channel: _channel, postUrl: _postUrl, listed: _listed, ...rest } = /** @type {Job & {listed?: boolean}} */ (job);
+  const { source: _source, listed: _listed, ...rest } = /** @type {Job & {listed?: boolean}} */ (job);
   const out = {
     ...rest,
     // Named after the opening, so a shared link keeps working when the job is posted again.
@@ -125,7 +124,7 @@ export async function getFeed({ now = Date.now(), fetcher = fetch, force = false
   // Visitors who arrive together share one read, and a failure is not retried in a rush.
   if (!running && now - failedAt < 15_000) {
     if (memory) return memory.feed;
-    throw new Error('The channels could not be read a moment ago');
+    throw new Error('The sources could not be read a moment ago');
   }
   running ??= readFeed(now, fetcher, more).catch((err) => { failedAt = now; throw err; }).finally(() => { running = null; });
   return running;
@@ -133,8 +132,9 @@ export async function getFeed({ now = Date.now(), fetcher = fetch, force = false
 
 /** @returns {Promise<Feed>} */
 async function readFeed(/** @type {number} */ now, /** @type {typeof fetch} */ fetcher, /** @type {() => Promise<Job[]>} */ more) {
-  const names = channels();
-  const [settled, listed] = await Promise.all([Promise.allSettled(names.map((c) => readChannel(c, now, fetcher))), more().catch(() => /** @type {Job[]} */ ([]))]);
+  const addresses = sourcePages();
+  const names = addresses.map((a) => /** @type {string} */ (a.split('/').at(-1)));
+  const [settled, listed] = await Promise.all([Promise.allSettled(addresses.map((a) => readSource(a, now, fetcher))), more().catch(() => /** @type {Job[]} */ ([]))]);
   /** @type {import('./posts.js').Job[]} */
   const found = [];
   const sources = settled.map((r) => {
@@ -143,10 +143,11 @@ async function readFeed(/** @type {number} */ now, /** @type {typeof fetch} */ f
     found.push(...jobs);
     return { ok: true, latestPostAt: r.value.map((p) => p.postedAt).sort().at(-1) ?? null, roles: jobs.length };
   });
-  if (!sources.some((s) => s.ok)) {
+  // With no pages set, as on a new copy of the project, the employers' own lists are enough.
+  if (sources.length && !sources.some((s) => s.ok)) {
     failedAt = now;
     if (memory) return memory.feed; // carries its own older fetchedAt
-    throw new Error('No Source channel could be read');
+    throw new Error('No source could be read');
   }
   const first = curate(found, { now, maxAgeDays: MAX_AGE_DAYS });
   const labelled = await mapLimit(first, 12, async (job) => ({ ...job, ...labelDestination(job, await resolveLink(job.applyUrl, fetcher)) }));

@@ -50,6 +50,9 @@ export default function Programs() {
   const company = query.get('company');
   const linked = query.get('open');
   const [open, setOpen] = useState<string | null>(linked);
+  // This page stays ready in the background, so a later link has to open its program too.
+  const [followed, setFollowed] = useState(linked);
+  if (linked !== followed) { setFollowed(linked); if (linked) setOpen(linked); }
 
   useEffect(() => {
     importOldSaves(OPPORTUNITIES);

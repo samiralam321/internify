@@ -83,12 +83,13 @@ test('listed roles join the feed once, and never replace a fuller post', async (
   const kept = out.find((j) => j.pay);
   assert.deepEqual(kept.batches, [2027]);
   const page = `<div class="site_widget_message_wrap"><div data-post="demo/9"><div class="js-message_text">Nudge Is Hiring For Intern<br/>Link: <a href="https://nudge.keka.com/1">https://nudge.keka.com/1</a></div><time datetime="${day(0)}"></time></div></div>`;
-  const tg = async (url) => new Response(String(url).includes('before') ? '' : page);
-  const feed = await getFeed({ now, fetcher: tg, more: () => boardJobs(db, [board]) });
+  process.env.FEED_SOURCES = 'https://posts.example/s/demo';
+  const read = async (url) => new Response(String(url).includes('before') ? '' : page);
+  const feed = await getFeed({ now, fetcher: read, more: () => boardJobs(db, [board]) });
   assert.equal(feed.jobs.length, 3);
-  assert.ok(feed.jobs.every((j) => !('listed' in j) && !('channel' in j) && /^[0-9a-f]{12}$/.test(j.id)));
+  assert.ok(feed.jobs.every((j) => !('listed' in j) && !('source' in j) && /^[0-9a-f]{12}$/.test(j.id)));
   resetFeedMemory();
-  assert.equal((await getFeed({ now, fetcher: tg, more: async () => { throw new Error('db down'); } })).jobs.length, 1);
+  assert.equal((await getFeed({ now, fetcher: read, more: async () => { throw new Error('db down'); } })).jobs.length, 1);
 });
 
 test('closed openings are told apart from sites that will not say', async () => {

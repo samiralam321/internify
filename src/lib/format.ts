@@ -45,6 +45,8 @@ export const short = (year: number) => `’${String(year).slice(-2)}`;
 export function useNow(every = 30_000) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    // A page that was kept ready in the background catches up when it is shown again.
+    setNow((was) => (Date.now() - was > every ? Date.now() : was));
     const t = setInterval(() => setNow(Date.now()), every);
     return () => clearInterval(t);
   }, [every]);
