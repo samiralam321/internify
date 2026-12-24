@@ -14,6 +14,12 @@ const MAX_BYTES = 200_000;
 const MIN_SIDE = 32;
 const PER_READ = 6;
 const AGAIN_DAYS = 7;
+/** A page can be down for a moment, so a company without a logo is looked up again sooner. */
+const MISSING_DAYS = 1;
+/** Logos found before this were not compared for sharpness, so they are looked up once more. */
+const SHARPER_SINCE = '2026-12-24T18:01:00Z';
+/** A 44 pixel logo needs about this much on a phone screen. */
+const SHARP = 96;
 
 /** @typedef {{type: string, body: Uint8Array}} Picture */
 /** @typedef {{company: string | null, companySlug: string | null, applyUrl: string, applyHost: string, official: boolean}} Role */
@@ -41,8 +47,38 @@ export function picture(/** @type {Uint8Array} */ body) {
   return null;
 }
 
+/** Width and height, from the picture's own header. @param {Picture} pic @returns {[number, number]} */
+export function sizeOf({ type, body }) {
+  const b = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
+  if (type === 'image/png') return [b.readUInt32BE(16), b.readUInt32BE(20)];
+  if (type === 'image/x-icon') {
+    const side = Math.max(...Array.from({ length: Math.min(b.readUInt16LE(4), 20) }, (_, i) => (6 + i * 16 < b.length ? b[6 + i * 16] || 256 : 0)));
+    return [side, side];
+  }
+  if (type === 'image/webp') {
+    const kind = b.toString('latin1', 12, 16);
+    if (kind === 'VP8X') return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+    if (kind === 'VP8L') return [(b.readUInt32LE(21) & 0x3fff) + 1, ((b.readUInt32LE(21) >> 14) & 0x3fff) + 1];
+    return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+  }
+  for (let at = 2; at + 9 < b.length && b[at] === 0xff;) {
+    const mark = b[at + 1];
+    if (mark >= 0xc0 && mark <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(mark)) return [b.readUInt16BE(at + 7), b.readUInt16BE(at + 5)];
+    at += 2 + b.readUInt16BE(at + 2);
+  }
+  return [0, 0];
+}
+
+/** How good a picture looks in a small square. A wide one becomes tiny there. @param {Picture} pic */
+function quality(pic) {
+  const [w, h] = sizeOf(pic);
+  const small = Math.min(w, h, SHARP);
+  return Math.max(w, h) > small && Math.max(w, h) > 1.6 * Math.min(w, h) ? small * 0.4 : small;
+}
+
 async function read(/** @type {string} */ url, /** @type {typeof fetch} */ fetcher, max = MAX_BYTES) {
-  const res = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(3000) });
+  // Whole pages take longer than pictures.
+  const res = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(max > MAX_BYTES ? 7000 : 3000) });
   if (!res.ok || !res.body) { await res.body?.cancel(); return null; }
   const parts = [];
   let size = 0;
@@ -73,7 +109,7 @@ const hostOf = (/** @type {unknown} */ href) => (typeof href === 'string' && URL
 /** What the company put on its own hiring page. @returns {Promise<Picture | null>} */
 async function fromHiringPage(/** @type {Role} */ role, /** @type {typeof fetch} */ fetcher) {
   const url = new URL(role.applyUrl);
-  const board = /^jobs\.(lever\.co|ashbyhq\.com)$/.exec(url.hostname)?.[1];
+  const board = /^(?:jobs|job-boards)\.(lever\.co|ashbyhq\.com|smartrecruiters\.com|greenhouse\.io)$/.exec(url.hostname)?.[1];
   const org = board ? url.pathname.split('/')[1] ?? '' : /^([a-z0-9-]+)\.keka\.com$/.exec(url.hostname)?.[1] ?? '';
   const [a, b] = [compact(org), compact(role.company ?? '')];
   // An agency's page shows the agency's logo, so the names have to agree.
@@ -82,7 +118,15 @@ async function fromHiringPage(/** @type {Role} */ role, /** @type {typeof fetch}
     const info = JSON.parse((await read(`https://${org}.keka.com/careers/api/organization/default/careerportalinfo`, fetcher))?.toString() ?? 'null');
     return iconOf(siteOf(hostOf(info?.companyWebsite)), fetcher);
   }
-  const page = (await read(`https://jobs.${board}/${org}`, fetcher, 2_000_000))?.toString() ?? '';
+  const posting = board === 'smartrecruiters.com' ? `/${url.pathname.split('/')[2]?.match(/^\d+/)?.[0] ?? ''}` : '';
+  const page = (await read(`https://${board === 'greenhouse.io' ? 'job-boards' : 'jobs'}.${board}/${org}${posting}`, fetcher, 2_000_000))?.toString() ?? '';
+  if (board === 'smartrecruiters.com' || board === 'greenhouse.io') {
+    const logo = page.match(board === 'greenhouse.io'
+      ? /https:\/\/s\d+-recruiting\.cdn\.greenhouse\.io\/external_greenhouse_job_boards\/logos\/[\w/.%-]+/
+      : /https:\/\/c\.smartrecruiters\.com\/sr-company-images[\w-]*\/\w+\/[\w-]*social_logo\/300x300[\w?&=;-]*/)?.[0].replaceAll('&amp;', '&');
+    const body = logo ? await read(logo, fetcher) : null;
+    return body && picture(body);
+  }
   if (board === 'lever.co') {
     const logo = page.match(/main-header-logo"[^>]*><img[^>]*src="(https:\/\/lever-client-logos\.s3[\w.-]*\.amazonaws\.com\/[\w.-]+)"/)?.[1];
     const body = logo ? await read(logo, fetcher) : null;
@@ -112,13 +156,17 @@ export async function findLogo(role, fetcher = fetch) {
     () => fromHiringPage(role, fetcher),
     () => (role.company ? fromName(role.company, fetcher) : null),
   ];
+  /** @type {Picture | null} */
+  let best = null;
   for (const look of tries) {
     try {
       const found = await look();
-      if (found) return found;
+      if (found && (!best || quality(found) > quality(best))) best = found;
     } catch { /* try the next place */ }
+    // A name is the weakest proof, so it is asked only when nothing else answered.
+    if (best && (quality(best) >= SHARP || look === tries[2])) break;
   }
-  return null;
+  return best;
 }
 
 /** @param {import('./db.js').Tx} db @param {string} slug @param {Picture | null} found */
@@ -136,7 +184,7 @@ const address = (/** @type {string} */ slug, /** @type {string} */ version) => `
 
 /** Logo addresses for these companies, from the tiles and from what was found before. @param {import('./db.js').Tx} db @param {string[]} slugs */
 export async function knownLogos(db, slugs) {
-  const { rows } = await db.query('select slug, version, checked_at < now() - make_interval(days => $2) as old from logos where slug = any($1::text[])', [slugs, AGAIN_DAYS]);
+  const { rows } = await db.query('select slug, version, checked_at < greatest(now() - make_interval(days => case when version is null then $3::int else $2::int end), $4::timestamptz) as old from logos where slug = any($1::text[])', [slugs, AGAIN_DAYS, MISSING_DAYS, SHARPER_SINCE]);
   /** @type {Map<string, {url: string | null, old: boolean}>} */
   const out = new Map(rows.map((r) => [r.slug, { url: r.version ? address(r.slug, r.version) : null, old: r.old }]));
   return out;

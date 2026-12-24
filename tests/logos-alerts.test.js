@@ -5,7 +5,7 @@ import * as webpush from 'web-push';
 import { GET as logo } from '../api/logo.js';
 import { GET as pushKey, POST as push } from '../api/push.js';
 import { database } from '../server/db.js';
-import { findLogo, picture, siteOf, withLogos } from '../server/logos.js';
+import { findLogo, picture, siteOf, sizeOf, withLogos } from '../server/logos.js';
 import { announce, isNight, keys, setSender, words } from '../server/push.js';
 import { isSoftware } from '../server/software.js';
 import { setIconFinder } from '../server/referrals.js';
@@ -54,6 +54,37 @@ test('a hiring page names the right company, but an agency’s page does not', a
   const asked = [];
   await findLogo(keka, web({ careerportalinfo: JSON.stringify({ companyWebsite: 'https://www.justacme.com/' }), gstatic: png() }, asked));
   assert.ok(asked.at(-1).includes('url=https://justacme.com&'));
+});
+
+test('the sharpest logo wins, and a wide one does not beat a square one', async () => {
+  const applyUrl = 'https://jobs.smartrecruiters.com/AcmeLabs/744000165945660-engineer';
+  const smart = role({ applyUrl, applyHost: 'jobs.smartrecruiters.com', companySlug: 'dozee', company: 'Acme Labs' });
+  const page = '<meta content="https://c.smartrecruiters.com/sr-company-images-prod-aws-dc5/611e7b/aa40-fa_social_logo/300x300?r=s3-eu-central-1&amp;_17">';
+  const asked = [];
+  const pick = async (small, big) => sizeOf(await findLogo(smart, web({ gstatic: small, 'jobs.smartrecruiters.com/AcmeLabs/744000165945660': page, 'c.smartrecruiters.com': big }, asked)));
+  assert.deepEqual(await pick(png(32), png(300)), [300, 300]);
+  assert.ok(asked.at(-1).endsWith('?r=s3-eu-central-1&_17'));
+  assert.deepEqual(await pick(png(64), Buffer.from('gone')), [64, 64], 'a small one is better than none');
+  const wide = png(100); wide.writeUInt32BE(500, 16);
+  assert.deepEqual(await pick(png(64), wide), [64, 64]);
+  asked.length = 0;
+  await pick(png(128), png(300));
+  assert.equal(asked.length, 1, 'a sharp one ends the search');
+  const green = role({ applyUrl: 'https://job-boards.greenhouse.io/acmelabs/jobs/1', applyHost: 'job-boards.greenhouse.io' });
+  const logoAt = 'https://s5-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/a.png';
+  assert.ok(await findLogo(green, web({ 'job-boards.greenhouse.io/acmelabs': `<img src="${logoAt}?1">`, 'cdn.greenhouse.io': png() })));
+  assert.equal(await findLogo(green, web({ 'job-boards.greenhouse.io/acmelabs': '<img src="https://evil.example/logos/a.png">', evil: png() })), null);
+});
+
+test('a company without a logo is looked up again the next day', async () => {
+  const lost = role({ company: 'Lost Labs', companySlug: 'lost-labs', applyHost: 'lostlabs.com', applyUrl: 'https://lostlabs.com/1' });
+  const later = (days) => db.query("update logos set checked_at = now() + interval '1 hour' - make_interval(days => $1) where slug = 'lost-labs'", [days]);
+  const see = async (pages) => { const asked = []; const [j] = await withLogos([lost], db, web(pages, asked)); return [j.logo, asked.length > 0]; };
+  await see({});
+  await db.query("update logos set checked_at = now() + interval '1 hour' where slug = 'lost-labs'");
+  assert.deepEqual(await see({ gstatic: png() }), [null, false]);
+  await later(2);
+  assert.match((await see({ gstatic: png() }))[0], /lost-labs/);
 });
 
 test('only real pictures are kept', () => {
