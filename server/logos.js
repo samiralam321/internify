@@ -12,10 +12,14 @@ import { tileFor } from './tiles.js';
 
 const MAX_BYTES = 200_000;
 const MIN_SIDE = 32;
-const PER_READ = 6;
+/** New companies come first, all of them on any normal day. Known logos are renewed a few at a time. */
+const NEW_PER_READ = 24;
+const RENEW_PER_READ = 6;
+/** How long the list waits for new logos. Slower ones are added to it when they arrive. */
+const WAIT = 2500;
 const AGAIN_DAYS = 7;
-/** A page can be down for a moment, so a company without a logo is looked up again sooner. */
-const MISSING_DAYS = 1;
+/** A page can be down for a moment, so a company without a logo is looked up again every hour. */
+const MISSING_HOURS = 1;
 /** Logos found before this were not compared for sharpness, so they are looked up once more. */
 const SHARPER_SINCE = '2026-12-24T18:01:00Z';
 /** A 44 pixel logo needs about this much on a phone screen. */
@@ -184,30 +188,46 @@ const address = (/** @type {string} */ slug, /** @type {string} */ version) => `
 
 /** Logo addresses for these companies, from the tiles and from what was found before. @param {import('./db.js').Tx} db @param {string[]} slugs */
 export async function knownLogos(db, slugs) {
-  const { rows } = await db.query('select slug, version, checked_at < greatest(now() - make_interval(days => case when version is null then $3::int else $2::int end), $4::timestamptz) as old from logos where slug = any($1::text[])', [slugs, AGAIN_DAYS, MISSING_DAYS, SHARPER_SINCE]);
+  const { rows } = await db.query('select slug, version, checked_at < greatest(now() - (case when version is null then make_interval(hours => $3::int) else make_interval(days => $2::int) end), $4::timestamptz) as old from logos where slug = any($1::text[])', [slugs, AGAIN_DAYS, MISSING_HOURS, SHARPER_SINCE]);
   /** @type {Map<string, {url: string | null, old: boolean}>} */
   const out = new Map(rows.map((r) => [r.slug, { url: r.version ? address(r.slug, r.version) : null, old: r.old }]));
   return out;
 }
 
 /**
- * Adds `logo` to every role, looking up a few new companies each time.
+ * Adds `logo` to every role. A company seen for the first time is looked up at once.
  * @template {Role} T @param {T[]} jobs @param {import('./db.js').Tx | null} db @param {typeof fetch} [fetcher]
+ * @param {{wait?: number, later?: (work: Promise<unknown>) => void}} [options] `later` keeps the server awake for lookups the list did not wait for.
  * @returns {Promise<(T & {logo: string | null})[]>}
  */
-export async function withLogos(jobs, db, fetcher = fetch) {
+export async function withLogos(jobs, db, fetcher = fetch, { wait = WAIT, later = () => {} } = {}) {
   // A contest with no company named shows the site that runs it.
   const tile = (/** @type {T} */ j) => (j.companySlug ? tileFor(j.companySlug) : ANYONE_CAN_PUBLISH.test(j.applyHost) ? null : tileFor(siteOf(j.applyHost).split('.')[0]));
   const missing = new Map(jobs.filter((j) => j.companySlug && !tile(j)).map((j) => [/** @type {string} */ (j.companySlug), j]));
   /** @type {Map<string, {url: string | null, old: boolean}>} */
   let known = new Map();
+  /** @type {(T & {logo: string | null})[]} */
+  const out = [];
   if (db && missing.size) {
     known = await knownLogos(db, [...missing.keys()]);
-    const look = [...missing].filter(([slug]) => known.get(slug)?.old ?? true).slice(0, PER_READ);
-    await Promise.all(look.map(async ([slug, job]) => {
-      const version = await saveLogo(db, slug, await findLogo(job, fetcher));
-      if (version) known.set(slug, { url: address(slug, version), old: false });
-    }));
+    const due = [...missing].filter(([slug]) => known.get(slug)?.old ?? true);
+    const find = async (/** @type {[string, T]} */ [slug, job]) => {
+      try {
+        const version = await saveLogo(db, slug, await findLogo(job, fetcher));
+        if (!version) return;
+        known.set(slug, { url: address(slug, version), old: false });
+        for (const j of out) if (j.companySlug === slug) j.logo = address(slug, version);
+      } catch (err) {
+        console.error('logo not saved:', err instanceof Error ? err.message : 'unknown');
+      }
+    };
+    const fresh = Promise.all(due.filter(([slug]) => !known.get(slug)?.url).slice(0, NEW_PER_READ).map(find));
+    later(Promise.all([fresh, ...due.filter(([slug]) => known.get(slug)?.url).slice(0, RENEW_PER_READ).map(find)]));
+    /** @type {NodeJS.Timeout | undefined} */
+    let timer;
+    await Promise.race([fresh, new Promise((done) => { timer = setTimeout(done, wait, null); })]);
+    clearTimeout(timer);
   }
-  return jobs.map((j) => ({ ...j, logo: tile(j) ?? known.get(j.companySlug ?? '')?.url ?? null }));
+  for (const j of jobs) out.push({ ...j, logo: tile(j) ?? known.get(j.companySlug ?? '')?.url ?? null });
+  return out;
 }

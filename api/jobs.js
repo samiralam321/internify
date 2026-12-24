@@ -37,7 +37,7 @@ function dress(raw) {
       const db = hasDatabase() ? await quickly(database()) : null;
       const gone = (db && (await quickly(closedIds(db, raw.jobs.map((j) => j.id))))) || new Set();
       const open = raw.jobs.filter((j) => !gone.has(j.id));
-      const jobs = (db && (await quickly(withLogos(open, db), 4000))) || (await withLogos(open, null));
+      const jobs = (db && (await quickly(withLogos(open, db, fetch, { later: (work) => waitUntil(work) }), 6000))) || (await withLogos(open, null));
       const feed = { ...raw, jobs };
       // Nobody waits for these: the list is answered first.
       waitUntil((async () => {

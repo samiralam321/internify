@@ -76,15 +76,30 @@ test('the sharpest logo wins, and a wide one does not beat a square one', async 
   assert.equal(await findLogo(green, web({ 'job-boards.greenhouse.io/acmelabs': '<img src="https://evil.example/logos/a.png">', evil: png() })), null);
 });
 
-test('a company without a logo is looked up again the next day', async () => {
+test('a company without a logo is looked up again within hours', async () => {
   const lost = role({ company: 'Lost Labs', companySlug: 'lost-labs', applyHost: 'lostlabs.com', applyUrl: 'https://lostlabs.com/1' });
-  const later = (days) => db.query("update logos set checked_at = now() + interval '1 hour' - make_interval(days => $1) where slug = 'lost-labs'", [days]);
+  const later = (hours) => db.query("update logos set checked_at = now() - make_interval(hours => $1) where slug = 'lost-labs'", [hours]);
   const see = async (pages) => { const asked = []; const [j] = await withLogos([lost], db, web(pages, asked)); return [j.logo, asked.length > 0]; };
   await see({});
   await db.query("update logos set checked_at = now() + interval '1 hour' where slug = 'lost-labs'");
   assert.deepEqual(await see({ gstatic: png() }), [null, false]);
   await later(2);
   assert.match((await see({ gstatic: png() }))[0], /lost-labs/);
+});
+
+test('many new companies get their logo in the same reading, and a slow one holds up nobody', async () => {
+  const names = Array.from({ length: 20 }, (_, i) => `newco${String.fromCharCode(97 + i)}`);
+  const jobs = names.map((n) => role({ company: n, companySlug: n, applyHost: `${n}.com`, applyUrl: `https://${n}.com/1` }));
+  let open;
+  const gate = new Promise((done) => { open = done; });
+  const slow = async (url) => { if (String(url).includes('newcoa.com')) await gate; return new Response(png()); };
+  let rest;
+  const got = await withLogos(jobs, db, slow, { wait: 1500, later: (work) => { rest = work; } });
+  assert.equal(got[0].logo, null);
+  assert.ok(got.slice(1).every((j) => j.logo?.startsWith(`/api/logo?c=${j.companySlug}&v=`)));
+  open();
+  await rest;
+  assert.match(got[0].logo, /c=newcoa&/, 'added to the same list once it arrives');
 });
 
 test('only real pictures are kept', () => {
