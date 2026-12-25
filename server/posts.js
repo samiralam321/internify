@@ -104,6 +104,8 @@ const FIELD = {
   role: /^(?:role|position|job role|job title|profile|title)$/i,
   challenge: /^(?:challenge|hackathon|contest|competition|program(?:me)?|event)(?: name)?$/i,
   batch: /^(?:eligible )?(?:batch(?:es)?|eligibility|graduation year|year)$/i,
+  degree: /^(?:qualifications?|degree|education)$/i,
+  experience: /^experience(?: required)?$/i,
   pay: /^(?:expected )?(?:stipend|salary|ctc|pay|package|compensation)(?: expect?e?d)?(?: range)?$/i,
   rewards: /^(?:rewards?|prizes?|perks)$/i,
   location: /^(?:job )?locations?$/i,
@@ -136,12 +138,14 @@ const tidy = (/** @type {string} */ s) =>
 // Words that can stand before "hiring" without naming anyone.
 const NOT_A_COMPANY = /^(?:(?:we|we're|are|now|urgent(?:ly)?|immediate|mass|off|on|campus|remote|direct|walk-?in|multiple|many|top|big|tech|mnc|companies|company|startups?|freshers?|interns?|internships?|jobs?|new)\W*)+$/i;
 const CONTEST = /\b(hackathon|quiz|bootcamp|contest|challenge|scholarship|crucible|olympiad)\b/i;
+// Free classes and sign-up drives dressed up as job posts.
+const ADVERT = /\b(?:free|attend(?:ing)?|join)\b.{0,60}\bwebinar\b|\bwebinar worth\b|\bmass hiring is coming\b/i;
 const CLOSED = /^\W*(?:(?:edit|update)\W+)?(?:(?:the )?(?:applications?|registrations?|form|link|role|job|position|hiring)\s+)?(?:(?:is|are|has been|now)\s+)*closed\W*$/i;
 
 function readHeadline(/** @type {string} */ line) {
   const head = tidy(line.replace(/,?\s*location\s*:.*$/i, '').replace(/\*/g, ''));
   let m = head.match(/^(.{2,60}?)\s+(?:is|are)\s+(?:now\s+)?hiring\b\s*(?:for\b)?\s*:?\s*(.*)$/i);
-  if (m) return { company: m[1], role: m[2] };
+  if (m) return { company: NOT_A_COMPANY.test(m[1].replace(/^[^\p{L}\p{N}]+/u, '')) ? '' : m[1], role: m[2] };
   m = head.match(/^(.{3,100}?)\s+hiring\s+at\s+(.{2,60})$/i);
   if (m) return { company: m[2], role: m[1] };
   // "Cisco Hiring Software Engineer", "Nasdaq Off Campus Hiring"
@@ -154,6 +158,20 @@ function readHeadline(/** @type {string} */ line) {
     if (known.known) return { company: known.name, role: words.slice(n).join(' ') };
   }
   return { company: '', role: head };
+}
+
+/** The fewest years a post asks for. Freshers may always apply when they are named. */
+function yearsNeeded(/** @type {string} */ text) {
+  if (/fresher|graduate|student/i.test(text)) return 0;
+  return Number(text.match(/\d+/)?.[0] ?? 0);
+}
+
+/** What a post says about degree and experience, for when it names no batch. */
+function whoCanApply(/** @type {string | undefined} */ degree, /** @type {string | undefined} */ experience) {
+  const known = [degree, experience && (/\d/.test(experience) ? `${experience.replace(/[()]/g, '')} of experience` : experience)]
+    .map((s) => s?.replace(/\s*\/\s*/g, ' / ').replace(/\s+/g, ' ').trim())
+    .filter((s) => s && !/not (?:disclosed|mentioned|specified)/i.test(s));
+  return known.length ? known.join(', ').slice(0, 200) : null;
 }
 
 /** @param {string} text @returns {{years: number[], all: boolean}} */
@@ -202,7 +220,7 @@ export function parsePost(post) {
       if (!links.some((x) => x.url === url.href)) links.push({ url: url.href, label, at: i });
     }
   });
-  if (!links.length || !lines.length) return [];
+  if (!links.length || !lines.length || lines.some((l) => ADVERT.test(l))) return [];
 
   const f = readFields(lines);
   const firstLine = lines.find((l) => !/https?:/.test(l)) ?? '';
@@ -238,6 +256,9 @@ export function parsePost(post) {
     if (!title || /^multiple roles?$/i.test(title)) title = 'Multiple roles';
     const company = companyRaw ? resolveCompany(tidy(companyRaw)) : null;
     if (!company && !isChallenge && !own.pay && !own.batch) continue;
+    if (!own.batch && yearsNeeded(own.experience ?? '') >= 3) continue; // not a role for students or new graduates
+    // Some posts leave out that only PhD students can apply, though the job's own address says so.
+    if (/[-_/]ph-?d[-_/]/i.test(new URL(link.url).pathname) && !/\bph\.?d\b/i.test(title)) title += ' (PhD)';
     const batches = parseBatches(own.batch ?? '');
     const pay = own.pay ?? '';
     const deadline = closed ? post.postedAt : own.deadline
@@ -251,7 +272,7 @@ export function parsePost(post) {
       kind: kindOf(title === 'Multiple roles' ? (allInterns ? 'intern' : firstLine) : title, pay, isChallenge),
       batches: batches.years,
       openToAll: batches.all,
-      eligibility: own.batch ?? null,
+      eligibility: own.batch ?? whoCanApply(own.degree, own.experience),
       pay: pay || null,
       payMonthly: pay ? monthlyRupees(pay) : null,
       rewards: f.rewards ?? null,

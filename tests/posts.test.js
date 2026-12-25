@@ -47,6 +47,22 @@ test('a post marked closed takes the opening down everywhere', () => {
   assert.equal(curate(parsePost(post('Acme Hiring SDE:\nBatch: 2027\nNote: closed on Sundays\nLink: https://acme.com/1')), { now, maxAgeDays: 45 }).length, 1);
 });
 
+test('reads degree and experience when no batch is named', () => {
+  const read = (more, link = 'https://a.example/1') => parsePost(post(`Acme is hiring\nPosition: Junior Engineer\n${more}\n\nApply Link: ${link}`));
+  assert.equal(read('Qualifications: Bachelor’s/ Master’s Degree\nExperience: 0-3 (Years)')[0].eligibility, 'Bachelor’s / Master’s Degree, 0-3 Years of experience');
+  assert.equal(read('Degree: Not Disclosed\nExperience: Freshers')[0].eligibility, 'Freshers');
+  assert.equal(read('Batch: 2027\nExperience: Freshers')[0].eligibility, '2027');
+  assert.equal(read('Location: Pune')[0].eligibility, null);
+  assert.equal(read('Experience: 3-5 years').length, 0);
+  assert.equal(read('Experience: Freshers / 5 years').length, 1);
+  assert.equal(read('Location: Pune', 'https://a.example/jobs/12-software-engineer-phd-early-career')[0].title, 'Junior Engineer (PhD)');
+});
+
+test('an advert for a class is not a role', () => {
+  assert.deepEqual(parsePost(post('🚀 Top Companies Are Hiring Freshers in Data Analytics!\nGet a job by attending the FREE GenAI Webinar!\nHighest CTC of ₹35 LPA*\nSalary: 10 LPA\n\nRegister: https://a.example/1')), []);
+  assert.deepEqual(parsePost(post('🚀 Top Companies Are Hiring Freshers\n\nApply: https://a.example/1')), []);
+});
+
 test('splits one post with several roles', () => {
   const jobs = parsePost(post('Micro1 Is Hiring For Multiple Role, Location: Remote\nBatch: 2025, 2026\nPay: $65 - $120/hour\n\n1. Frontend Engineer\nLink: https://a.example/1\n\n2. Backend Engineer\nLink: https://a.example/2'));
   assert.deepEqual(jobs.map((j) => j.title), ['Frontend Engineer', 'Backend Engineer']);

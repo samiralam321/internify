@@ -25,6 +25,9 @@ const SHARPER_SINCE = '2026-12-24T18:01:00Z';
 /** A 44 pixel logo needs about this much on a phone screen. */
 const SHARP = 96;
 
+/** Sites checked by hand, for companies whose hiring page does not prove which company it is. @type {Map<string, string>} */
+const CHECKED = new Map([['flex', 'flex.com'], ['synchrony', 'synchrony.com'], ['synchrony-financial', 'synchrony.com'], ['vistance-networks', 'vistancenetworks.com']]);
+
 /** @typedef {{type: string, body: Uint8Array}} Picture */
 /** @typedef {{company: string | null, companySlug: string | null, applyUrl: string, applyHost: string, official: boolean}} Role */
 
@@ -153,7 +156,7 @@ async function fromName(/** @type {string} */ company, /** @type {typeof fetch} 
 /** @param {Role} role @param {typeof fetch} fetcher @returns {Promise<Picture | null>} */
 export async function findLogo(role, fetcher = fetch) {
   const own = role.official && !ATS.test(role.applyHost);
-  const known = SITES.get(role.companySlug ?? '');
+  const known = SITES.get(role.companySlug ?? '') ?? CHECKED.get(role.companySlug ?? '');
   const tries = [
     () => (known ? iconOf(known, fetcher) : null),
     () => (own ? iconOf(siteOf(role.applyHost), fetcher) : null),
