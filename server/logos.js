@@ -21,7 +21,7 @@ const AGAIN_DAYS = 7;
 /** A page can be down for a moment, so a company without a logo is looked up again every hour. */
 const MISSING_HOURS = 1;
 /** Logos found before this were not compared for sharpness, so they are looked up once more. */
-const SHARPER_SINCE = '2026-12-24T18:01:00Z';
+const SHARPER_SINCE = '2026-12-25T05:06:00Z';
 /** A 44 pixel logo needs about this much on a phone screen. */
 const SHARP = 96;
 
@@ -113,9 +113,21 @@ export async function iconOf(site, fetcher = fetch) {
 
 const hostOf = (/** @type {unknown} */ href) => (typeof href === 'string' && URL.canParse(href) ? new URL(href).hostname.replace(/^www\./, '') : '');
 
+/** A contest page names its host and shows the host's logo. The names have to be the same. */
+async function fromContest(/** @type {Role} */ role, /** @type {typeof fetch} */ fetcher) {
+  const id = new URL(role.applyUrl).pathname.match(/-(\d{4,12})\/?$/)?.[1];
+  if (!id || !role.company) return null;
+  const host = JSON.parse((await read(`https://unstop.com/api/public/competition/${id}`, fetcher, 2_000_000))?.toString() ?? 'null')?.data?.competition?.organisation;
+  if (typeof host?.name !== 'string' || compact(host.name) !== compact(role.company)) return null;
+  const logo = /^https:\/\/d8it4huxumps7\.cloudfront\.net\/images\/[\w/.-]+$/.exec(host.logoUrl ?? '')?.[0];
+  const body = logo ? await read(logo, fetcher) : null;
+  return body && picture(body);
+}
+
 /** What the company put on its own hiring page. @returns {Promise<Picture | null>} */
 async function fromHiringPage(/** @type {Role} */ role, /** @type {typeof fetch} */ fetcher) {
   const url = new URL(role.applyUrl);
+  if (/^(www\.)?unstop\.com$/.test(url.hostname)) return fromContest(role, fetcher);
   const board = /^(?:jobs|job-boards)\.(lever\.co|ashbyhq\.com|smartrecruiters\.com|greenhouse\.io)$/.exec(url.hostname)?.[1];
   const org = board ? url.pathname.split('/')[1] ?? '' : /^([a-z0-9-]+)\.keka\.com$/.exec(url.hostname)?.[1] ?? '';
   const [a, b] = [compact(org), compact(role.company ?? '')];

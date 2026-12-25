@@ -289,3 +289,10 @@ test('the signing key is steady, secret and accepted by the push library', async
   assert.match(req.headers.Authorization, /^vapid t=/);
   assert.ok(req.body.length > 50);
 });
+
+test('a contest page gives its host’s logo only when the names are the same', async () => {
+  const page = (name) => JSON.stringify({ data: { competition: { organisation: { name, logoUrl: 'https://d8it4huxumps7.cloudfront.net/images/partners/acme.png' } } } });
+  const contest = role({ applyUrl: 'https://unstop.com/competitions/acme-quiz-123456?lb=x', applyHost: 'unstop.com', official: false });
+  assert.equal((await findLogo(contest, web({ 'competition/123456': page('Acme Labs'), 'acme.png': png() }))).type, 'image/png');
+  assert.equal(await findLogo(contest, web({ 'competition/123456': page('Acme Agency'), 'acme.png': png() })), null);
+});
