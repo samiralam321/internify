@@ -10,6 +10,7 @@ import { BATCHES, fit, useBatch } from '../lib/batch';
 import { ago, closes, useNow } from '../lib/format';
 import { LISTED_MAX, NOTE_MAX, findPosts, findSeniors, findTeam, firstName, followUp, fullMessage, gmailLink, isWebLink, mailLink, shortNote, subject, teamOf, withHttps, type Target } from '../lib/message';
 import { asItem } from '../lib/role';
+import { forgetDrafts, useDraft } from '../lib/place';
 import { Link, setQuery, useRoute } from '../lib/router';
 import type { LiveRole, Referrer, RequestStatus, SentRequest } from '../types/live';
 
@@ -123,10 +124,11 @@ function SendNote({ opening, listed, onSent }: { opening: Opening; listed: Refer
   const d = saved.name || !mine ? saved : { ...saved, name: mine.name, college: mine.college, batch: mine.batch, resume: mine.resumeUrl };
   const ready = d.name.trim().length > 1 && d.college.trim().length > 1 && isWebLink(d.resume);
   const [editing, setEditing] = useState(!ready);
-  const [person, setPerson] = useState('');
-  const [email, setEmail] = useState('');
-  const [picked, setKind] = useState<Kind>('full');
-  const [edits, setEdits] = useState<Partial<Record<Kind | 'listed', string>>>({});
+  const draft = `note:${opening.roleId ?? opening.url}:${listed?.id ?? ''}:`;
+  const [person, setPerson] = useDraft(`${draft}person`, '');
+  const [email, setEmail] = useDraft(`${draft}email`, '');
+  const [picked, setKind] = useDraft<Kind>(`${draft}kind`, 'full');
+  const [edits, setEdits] = useDraft<Partial<Record<Kind | 'listed', string>>>(`${draft}edits`, {});
   const [left, setLeft] = useState<'mail' | 'copy' | null>(null);
   const [signing, setSigning] = useState(false);
   const [phone] = useState(() => window.matchMedia('(pointer: coarse)').matches);
@@ -286,8 +288,8 @@ export default function Referrals() {
   const { query } = useRoute();
   const now = useNow();
   const asks = useAsks();
-  const [own, setOwn] = useState<Opening | null>(null);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [own, setOwn] = useDraft<Opening | null>('role', null);
+  const [chosen, setChosen] = useDraft<string | null>('chosen', null);
   const [sent, setSent] = useState<string | null>(null);
 
   const roleId = query.get('role');
@@ -301,7 +303,7 @@ export default function Referrals() {
   const listed = people.find((p) => p.id === chosen) ?? null;
   const pick = (o: Opening) => { setSent(null); const same = feed?.jobs.find((j) => j.company?.toLowerCase() === o.company.toLowerCase()); setOwn(o.roleId ? null : { ...o, slug: same?.companySlug, logo: same?.logo }); setQuery({ role: o.roleId, company: null, again: null }); toSteps(); };
   const reset = () => { setOwn(null); setQuery({ role: null, company: null, again: null }); };
-  const finish = (person: string) => { setSent(person); setChosen(null); reset(); window.scrollTo(0, 0); };
+  const finish = (person: string) => { setSent(person); setChosen(null); forgetDrafts('note:'); reset(); window.scrollTo(0, 0); };
   const count = asks.length + (me?.sent.length ?? 0);
 
   const history = count > 0 && (

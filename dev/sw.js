@@ -80,11 +80,22 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const { href } = new URL(event.notification.data?.url ?? '/', self.location.origin);
+  const target = new URL(event.notification.data?.url ?? '/', self.location.origin);
+  // Tells the app to show the newest roles, not the place it was left at.
+  if (target.pathname === '/' && !target.search) target.hash = 'new';
+  const { href } = target;
   event.waitUntil((async () => {
     const [open] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (!open) return self.clients.openWindow(href);
     await open.focus();
+    // The app shows it without loading again. An older or sleeping one does not answer, so that one is loaded.
+    const heard = await new Promise((done) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => done(true);
+      open.postMessage({ open: href }, [port2]);
+      setTimeout(() => done(false), 1500);
+    });
+    if (heard) return;
     return open.navigate(href).catch(() => self.clients.openWindow(href));
   })());
 });

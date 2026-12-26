@@ -11,6 +11,7 @@ import { useFeed, useReferrals } from '../lib/api';
 import { BATCHES, fit, setBatch, useBatch, type Batch } from '../lib/batch';
 import { isApple, isInstalled, useInstall, useMedia } from '../lib/device';
 import { ago, daysApart, plural, short, useNow } from '../lib/format';
+import { resumed } from '../lib/place';
 import { Link, closeLayer, setQuery, useRoute } from '../lib/router';
 import type { LiveRole, RoleKind } from '../types/live';
 
@@ -92,7 +93,7 @@ export function Home() {
   const wide = useMedia('(min-width: 64rem)');
   const phone = useMedia('(max-width: 46rem)');
   const sheet = useRef<HTMLElement>(null);
-  const arrivedWith = useRef(linked);
+  const arrivedWith = useRef(resumed() ? null : linked);
   const search = useRef<HTMLInputElement>(null);
 
   const q = query.get('q') ?? '';
@@ -180,7 +181,7 @@ export function Home() {
 
   // The first screen is drawn alone, then the whole list. After that, a tap on a
   // filter answers at once and the list follows it.
-  const [whole, setWhole] = useState(Boolean(linked));
+  const [whole, setWhole] = useState(Boolean(linked) || resumed());
   const ready = Boolean(feed);
   useEffect(() => { if (ready) startTransition(() => setWhole(true)); }, [ready]);
   const latest = useMemo(() => (whole ? groups : firstOf(groups, FIRST_ROWS)), [groups, whole]);
@@ -259,7 +260,7 @@ export function Home() {
               <div className="actions"><button type="button" className="btn solid" onClick={() => void refresh()} disabled={refreshing}>Try again</button><Link className="btn" to="/programs">Open programs</Link></div>
             </div>
           )}
-          {linked && feed && !linkedReady && <p className="note" style={{ marginTop: '1.25rem' }}>The role you followed has closed or is too old to list. Here is what is open now.</p>}
+          {linked && feed && !linkedReady && !refreshing && <p className="note" style={{ marginTop: '1.25rem' }}>The role you followed has closed or is too old to list. Here is what is open now.</p>}
           {pinned && <><h2 className="day">Shared with you</h2><ul>{row(pinned)}</ul></>}
           {drawn.map((g, i) => <div key={g.label}><h2 className="day">{g.label}</h2><ul>{g.roles.map(row)}</ul>{i === 0 && <LinkedInRow words={q} />}</div>)}
           {feed && !drawn.length && <LinkedInRow words={q} />}

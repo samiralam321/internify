@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { SHOW_NEW, resumed } from './place';
 import type { Feed, Me, Referrer } from '../types/live';
 
 /** Told when the server says the sign-in has ended, so the page stops showing the old account. */
@@ -79,6 +80,8 @@ function useFeedSource(): FeedState {
   const checkedAt = useRef(0);
   const busy = useRef(false);
   const hurried = useRef(0);
+  /** An alert was tapped: its roles are shown as soon as they arrive. */
+  const showNow = useRef(false);
 
   const load = useCallback(async (hold: boolean) => {
     if (busy.current) return;
@@ -94,8 +97,9 @@ function useFeedSource(): FeedState {
       const fresh = keepSame(answer, shown.current);
       const known = new Set(shown.current?.jobs.map((j) => j.id));
       // Never move the list under someone who is reading it.
-      if (hold && shown.current && fresh.jobs.some((j) => !known.has(j.id))) setNext(fresh);
+      if (hold && !showNow.current && shown.current && fresh.jobs.some((j) => !known.has(j.id))) setNext(fresh);
       else { shown.current = fresh; setFeed(fresh); setNext(null); }
+      showNow.current = false;
       // The CDN may hand out an older copy while it fetches a new one.
       // Look again soon, but only twice, so a long outage is not met with a rush of requests.
       if (Date.now() - Date.parse(fresh.fetchedAt) <= 100_000) hurried.current = 0;
@@ -110,13 +114,16 @@ function useFeedSource(): FeedState {
   }, []);
 
   useEffect(() => {
-    void load(false);
+    // Someone returning to their place keeps the list they were reading; new roles wait behind the button.
+    void load(resumed());
     const tick = () => { if (navigator.onLine && Date.now() - checkedAt.current >= (document.hidden ? POLL_HIDDEN : POLL)) void load(true); };
     const back = () => { checkedAt.current = 0; tick(); };
+    const alerted = () => { showNow.current = true; void load(false); };
     const timer = setInterval(tick, 3_000);
+    window.addEventListener(SHOW_NEW, alerted);
     document.addEventListener('visibilitychange', tick);
     window.addEventListener('online', back);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); window.removeEventListener('online', back); };
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); window.removeEventListener('online', back); window.removeEventListener(SHOW_NEW, alerted); };
   }, [load]);
 
   const showWaiting = useCallback(() => {

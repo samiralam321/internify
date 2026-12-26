@@ -1,3 +1,4 @@
+import { forgetDrafts } from './place';
 import { useEffect } from 'react';
 import { merge } from '../../server/merge.js';
 import { act, message, useReferrals } from './api';
@@ -71,6 +72,7 @@ export async function signOut(everywhere = false) {
   if (kept) try { await sync(kept.owner); safe = store.get() !== null; } catch { /* it stays on the device */ }
   await act(everywhere ? 'logout.all' : 'logout');
   forgetResume();
+  forgetDrafts('');
   if (!kept) return;
   if (safe) { forgetBackup(); replaceAll({ items: {}, gone: {} }); say('Signed out. Your tracker is safe in your account.'); } else say('Signed out. Your tracker is still on this device.');
 }

@@ -2,10 +2,11 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import './index.css'
-import App from './App.tsx'
+import App, { firstPage } from './App.tsx'
 import { startRipples } from './lib/motion'
 import { matchStatusBar } from './lib/device'
 import { firstFeed } from './lib/api'
+import { listenForOpens, resumed, returnToPlace } from './lib/place'
 
 // Links shared from the previous version used #opportunity= and #company=.
 const old = window.location.hash.match(/^#(opportunity|company)=([\w%-]+)$/)
@@ -22,17 +23,21 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload()
 })
 
+returnToPlace()
 matchStatusBar()
 startRipples()
+listenForOpens()
 ;(navigator as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {})
 
 // Offline use and alerts. An app can stay open for days, so it asks for updates itself.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // The saved copy opens at once. When a newer version arrives in the first seconds,
   // before anything was touched, show that one; otherwise it waits for the next visit.
-  if (navigator.serviceWorker.controller) {
+  // Someone returning to where they left off is never interrupted.
+  if (navigator.serviceWorker.controller && !resumed()) {
     let touched = false
     for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => { touched = true }, { once: true, capture: true, passive: true })
+    document.addEventListener('visibilitychange', () => { touched = true }, { once: true })
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!touched && performance.now() < 20_000) window.location.reload() }, { once: true })
   }
   window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').then((reg) => {
@@ -45,7 +50,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   }, () => { /* private windows may refuse it; the site works without */ }))
 }
 
-void firstFeed().then(() => createRoot(document.getElementById('root')!).render(
+void Promise.all([firstFeed(), firstPage(window.location.pathname)]).then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
     {/* Page visits only: searches and links to a person or role stay out of the statistics. */}

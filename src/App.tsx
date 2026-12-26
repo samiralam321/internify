@@ -1,4 +1,4 @@
-import { Activity, Component, Suspense, lazy, memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Activity, Component, Suspense, lazy, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ApplyPrompt } from './components/ApplyPrompt';
 import { Footer } from './components/Footer';
 import { TrackerKeeper } from './components/Keep';
@@ -6,6 +6,7 @@ import { Header } from './components/Header';
 import { Snackbar } from './components/Snackbar';
 import { CACHE, DataProvider } from './lib/api';
 import { applyBatchColour } from './lib/batch';
+import { settleInPlace } from './lib/place';
 import { Link, useRoute } from './lib/router';
 import { Home } from './pages/Home';
 
@@ -20,15 +21,30 @@ const LOAD = {
 };
 /** These two hold long lists. Once opened they stay ready in the background, so coming back is instant. */
 const KEPT = ['/', '/programs'];
-const PAGES: Record<string, { title: string; Page: React.ComponentType }> = {
+type Loader = () => Promise<{ default: React.ComponentType }>;
+const ready = new Map<Loader, React.ComponentType>();
+const later = (title: string, load: Loader) => {
+  const Waiting = lazy(load);
+  // A page whose code is already here is drawn at once, without the loading strip.
+  return { title, load, get Page() { return ready.get(load) ?? Waiting; } };
+};
+const fetchPage = (load: Loader) => load().then((m) => { ready.set(load, m.default); });
+
+const PAGES: Record<string, { title: string; load?: Loader; Page: React.ComponentType }> = {
   '/': { title: 'Internify: live internships and jobs for your batch', Page: Home },
-  '/programs': { title: 'Yearly programs | Internify', Page: lazy(LOAD.Programs) },
-  '/referrals': { title: 'Get a referral | Internify', Page: lazy(LOAD.Referrals) },
-  '/refer': { title: 'Refer students | Internify', Page: lazy(LOAD.Refer) },
-  '/tracker': { title: 'Your tracker | Internify', Page: lazy(LOAD.Tracker) },
-  '/review': { title: 'Review referrers | Internify', Page: lazy(LOAD.Review) },
-  '/app': { title: 'Get the app | Internify', Page: lazy(LOAD.GetApp) },
-  '/privacy': { title: 'Privacy | Internify', Page: lazy(LOAD.Privacy) },
+  '/programs': later('Yearly programs | Internify', LOAD.Programs),
+  '/referrals': later('Get a referral | Internify', LOAD.Referrals),
+  '/refer': later('Refer students | Internify', LOAD.Refer),
+  '/tracker': later('Your tracker | Internify', LOAD.Tracker),
+  '/review': later('Review referrers | Internify', LOAD.Review),
+  '/app': later('Get the app | Internify', LOAD.GetApp),
+  '/privacy': later('Privacy | Internify', LOAD.Privacy),
+};
+
+/** Waits a moment for the code of the page the app opens on, so it is part of the first picture. */
+export const firstPage = (path: string, ms = 400) => {
+  const load = Object.hasOwn(PAGES, path) ? PAGES[path].load : undefined;
+  return load && Promise.race([fetchPage(load).catch(() => { /* tried again when drawn */ }), new Promise<void>((done) => { setTimeout(done, ms); })]);
 };
 
 function NotFound() {
@@ -50,7 +66,9 @@ class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
 
 const Shown = memo(function Shown({ path }: { path: string }) {
   const page = Object.hasOwn(PAGES, path) ? PAGES[path] : undefined;
-  return <Guard><Suspense fallback={<div className="band opening" role="status"><span className="sr">Loading</span></div>}>{page ? <page.Page /> : <NotFound />}</Suspense></Guard>;
+  // Settled when it is opened, so the page is never swapped for its loaded twin while in use.
+  const [Page] = useState(() => page?.Page);
+  return <Guard><Suspense fallback={<div className="band opening" role="status"><span className="sr">Loading</span></div>}>{Page ? <Page /> : <NotFound />}</Suspense></Guard>;
 });
 
 export function App() {
@@ -61,9 +79,10 @@ export function App() {
   const [kept, setKept] = useState<string[]>([]);
   if (KEPT.includes(path) && !kept.includes(path)) setKept([...kept, path]);
   useEffect(() => applyBatchColour(), []);
+  useLayoutEffect(() => settleInPlace(), []);
   useEffect(() => {
     // Fetch the other tabs once this one is settled, so they open at once.
-    const t = setTimeout(() => { for (const load of [LOAD.Referrals, LOAD.Programs, LOAD.Tracker]) load().catch(() => { /* tried again when opened */ }); }, 600);
+    const t = setTimeout(() => { for (const load of [LOAD.Referrals, LOAD.Programs, LOAD.Tracker]) fetchPage(load).catch(() => { /* tried again when opened */ }); }, 600);
     return () => clearTimeout(t);
   }, []);
   useEffect(() => {

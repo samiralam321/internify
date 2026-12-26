@@ -48,7 +48,8 @@ export function closeLayer(key: string) {
   if (window.history.state?.layer) window.history.back(); else setQuery({ [key]: null });
 }
 
-const left = new Map<string, { url: string; y: number }>();
+/** Where each tab was left. */
+export const left = new Map<string, { url: string; y: number }>();
 
 /**
  * Bottom tabs behave as they do in an Android app: each remembers its place,

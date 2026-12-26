@@ -10,6 +10,7 @@ import { leftToApply } from '../lib/applied';
 import { tick, useMedia } from '../lib/device';
 import { ago, clock, closes, daysApart, nearDay, plural, shortDate, useNow } from '../lib/format';
 import { batchText, KIND, payText } from '../lib/role';
+import { useDraft } from '../lib/place';
 import { Link, closeLayer, setQuery, useRoute } from '../lib/router';
 import { say } from '../lib/snack';
 import { STAGES, STAGE_LABEL, importOldSaves, put, track, untrack, useTracker, type Stage, type Tracked } from '../lib/tracker';
@@ -203,16 +204,14 @@ function Empty() {
   );
 }
 
-/** The stage last looked at, so returning to the tab finds it again. */
-let lastStage: Stage | null = null;
-
 export default function Tracker() {
   const items = useTracker();
   const { feed } = useFeed();
   const { query } = useRoute();
   const now = useNow();
   const board = useMedia('(min-width: 62rem)');
-  const [picked, setPicked] = useState(lastStage);
+  // The stage last looked at, so returning to the tab finds it again.
+  const [picked, look] = useDraft<Stage | null>('stage', null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<Stage | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -240,7 +239,6 @@ export default function Tracker() {
       .sort((a, b) => rank(a) - rank(b) || (stage === 'saved' && rank(a) === 0 ? a.left - b.left : 0) || b.item.at.localeCompare(a.item.at));
   };
   const stage = picked ?? STAGES.find((s) => entries.some((e) => e.item.stage === s)) ?? 'saved';
-  const look = (s: Stage) => { lastStage = s; setPicked(s); };
   const opened = all.find((e) => e.item.id === query.get('item'));
 
   const drop = (e: DragEvent, to: Stage) => {
