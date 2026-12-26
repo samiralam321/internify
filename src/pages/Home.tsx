@@ -317,7 +317,7 @@ export function Home() {
         {!wide && linkedReady && detail && <Sheet labelledBy="role-title" onClose={() => closeLayer('role')}>{detail}</Sheet>}
         {feed && (query.get('share') === 'batch' || (query.get('share') === 'role' && linkedReady && shown)) && (
           <Sheet labelledBy="share-title" onClose={() => closeLayer('share')}>
-            <ShareCard card={query.get('share') === 'role' && shown ? roleCard(shown) : batchCard(batch, sure)} onDone={() => closeLayer('share')} />
+            <ShareCard card={query.get('share') === 'role' && shown ? roleCard(shown, batch) : batchCard(batch, sure)} onDone={() => closeLayer('share')} />
           </Sheet>
         )}
         {query.get('resume') === '1' && (

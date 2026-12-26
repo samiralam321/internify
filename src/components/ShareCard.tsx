@@ -35,7 +35,7 @@ export function ShareCard({ card, onDone }: { card: Card; onDone: () => void }) 
   return (
     <div className="resumesheet sharesheet">
       <h2 id="share-title">Share this</h2>
-      <div className="preview">{made ? <img src={made.src} alt={`Picture: ${card.title}, ${card.name}`} width={1080} height={1080} /> : <p role="status">{failed ? 'The picture could not be made. You can still share the link.' : 'Making the picture…'}</p>}</div>
+      <div className="preview">{made ? <img src={made.src} alt={`Picture: ${card.title}, ${card.name}`} width={1080} height={1350} /> : <p role="status">{failed ? 'The picture could not be made. You can still share the link.' : 'Making the picture…'}</p>}</div>
       <div className="actions">
         {typeof navigator.share === 'function' && <button type="button" className="btn solid" disabled={!made && !failed} onClick={() => void send()}><Share2 size={18} aria-hidden="true" />Share</button>}
         <button type="button" className="btn" onClick={() => void copy()}><Copy size={18} aria-hidden="true" />Copy text and link</button>
