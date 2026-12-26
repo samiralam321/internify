@@ -135,6 +135,11 @@ test('a plan keeps only what the job page asks for, and claims nothing about int
   const plan = checkedPlan(ANSWER, PAGE);
   assert.deepEqual(plan.topics.map((t) => t.topic), ['Java', 'SQL']);
   assert.equal(plan.questions.length, 3);
+  const [q, ...rest] = ANSWER.questions;
+  const tipFor = (tip) => checkedPlan({ ...ANSWER, questions: [{ ...q, tip }, ...rest] }, PAGE).questions[0].tip;
+  assert.equal(tipFor('A good answer covers: the problem and your part.'), 'The problem and your part.');
+  assert.ok(tipFor('Say what an index is and why it helps. '.repeat(20)).endsWith('helps.'));
+  assert.match(tipFor('words without an end '.repeat(40)), /[a-z]…$/);
   assert.equal(checkedPlan({ ...ANSWER, topics: [] }, PAGE), null);
   assert.equal(checkedPlan({ ...ANSWER, readable: false }, PAGE), null);
   assert.equal(checkedPlan(null, PAGE), null);
