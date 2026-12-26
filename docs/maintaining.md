@@ -65,7 +65,7 @@ Every push to `main` goes live on Vercel in about half a minute. Run `npm test` 
 
 ## Logos
 
-`public/logos/c/` holds logos checked by eye, listed in `server/tiles.js`. For any other company, `server/logos.js` looks for the icon of its official site, and shows initials when it is not sure.
+`public/logos/c/` holds logos checked by eye, listed in `server/tiles.js`. For any other company, `server/logos.js` finds the logo by itself, saves it once per company in the database and looks again every hour when none was found. It needs proof: the official website in `server/sites.js` or in the job's own link, or the company's hiring page. A name alone is never enough; initials are shown instead. Raise `RULES` there when the rules change, and every saved logo is proved again.
 
 ## The phone app
 

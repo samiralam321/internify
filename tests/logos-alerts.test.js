@@ -6,6 +6,7 @@ import { GET as logo } from '../api/logo.js';
 import { GET as pushKey, POST as push } from '../api/push.js';
 import { database } from '../server/db.js';
 import { findLogo, picture, siteOf, sizeOf, withLogos } from '../server/logos.js';
+import { siteFor } from '../server/sites.js';
 import { announce, isNight, keys, setSender, words } from '../server/push.js';
 import { isSoftware } from '../server/software.js';
 import { setIconFinder } from '../server/referrals.js';
@@ -32,17 +33,35 @@ test('a company’s own site gives its logo, and only fixed hosts are contacted'
   const all = [];
   for (const applyUrl of ['https://169.254.169.254/latest', 'https://localhost/x', 'https://evil.example/logo.png'])
     await findLogo(role({ applyUrl, applyHost: new URL(applyUrl).hostname }), web({}, all));
-  assert.ok(all.length && all.every((u) => /^https:\/\/(t3\.gstatic\.com|icons\.duckduckgo\.com|autocomplete\.clearbit\.com)\//.test(u)), all.join('\n'));
+  assert.ok(all.length && all.every((u) => /^https:\/\/(t3\.gstatic\.com|icons\.duckduckgo\.com|query\.wikidata\.org)\//.test(u)), all.join('\n'));
 });
 
-test('a doubtful name gets no logo instead of a wrong one', async () => {
-  const unclear = role({ company: 'Nudgely', companySlug: 'nudgely', applyUrl: 'https://docs.google.com/forms/1', applyHost: 'docs.google.com', official: false });
-  const list = (...c) => JSON.stringify(c.map(([name, domain]) => ({ name, domain })));
-  const look = (body) => findLogo(unclear, web({ clearbit: body, gstatic: png() }));
-  assert.equal(await look(list(['Nudgely', 'nudgely.com'], ['Nudgely', 'nudgely.io'])), null, 'two companies share it');
-  assert.equal(await look(list(['Nudgely Foods', 'nudgelyfoods.com'])), null, 'only similar');
-  assert.equal(await look(list(['Nudgely', 'something.com'])), null, 'the site does not carry the name');
-  assert.ok(await look(list(['Nudgely', 'nudgely.com'], ['Nudgely Foods', 'nudgelyfoods.com'])));
+test('a name alone never gives a logo', async () => {
+  const form = { applyUrl: 'https://docs.google.com/forms/1', applyHost: 'docs.google.com', official: false };
+  const asked = [];
+  assert.equal(await findLogo(role({ company: 'Nudgely', companySlug: 'nudgely', ...form }), web({ http: png() }, asked)), null);
+  assert.deepEqual(asked, []);
+  assert.ok(await findLogo(role({ company: '🚀 Boeing India Pvt. Ltd.', companySlug: 'boeing', ...form }), web({ 'url=https://boeing.com&': png() })), 'a company in the checked list');
+  assert.equal(siteFor('Hero MotoCorp Limited'), 'heromotocorp.com');
+  assert.equal(siteFor('Société Générale (SG)'), 'societegenerale.com');
+  assert.equal(siteFor('Tata Technologies'), 'tatatechnologies.com');
+  assert.equal(siteFor('Targeted Labs'), null);
+});
+
+test('Wikidata counts only when website and name both match', async () => {
+  const form = role({ company: 'Boeing', companySlug: 'boeing', applyUrl: 'https://docs.google.com/forms/1', applyHost: 'docs.google.com', official: false });
+  const answer = (name) => JSON.stringify({ results: { bindings: [{ name: { value: name }, logo: { value: 'http://commons.wikimedia.org/wiki/Special:FilePath/Boeing%20full%20logo.svg' } }] } });
+  const asked = [];
+  assert.ok(await findLogo(form, web({ 'query.wikidata.org': answer('Boeing'), 'upload.wikimedia.org': png() }, asked)));
+  assert.equal(asked.at(-1), 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4f/Boeing_full_logo.svg/500px-Boeing_full_logo.svg.png');
+  assert.equal(await findLogo(form, web({ 'query.wikidata.org': answer('Boeing Store'), 'upload.wikimedia.org': png() })), null);
+});
+
+test('a logo saved under older rules is proved again before it is shown', async () => {
+  const old = role({ company: 'Guess Co', companySlug: 'guess-co', applyUrl: 'https://docs.google.com/forms/1', applyHost: 'docs.google.com', official: false });
+  await db.query("insert into logos (slug, type, body, version, rules) values ('guess-co', 'image/png', $1, 'aaaaaaaaaa', 1)", [png()]);
+  assert.equal((await withLogos([old], db, web({})))[0].logo, null);
+  assert.equal((await db.query("select body from logos where slug = 'guess-co'")).rows[0].body, null);
 });
 
 test('a hiring page names the right company, but an agency’s page does not', async () => {
@@ -74,6 +93,13 @@ test('the sharpest logo wins, and a wide one does not beat a square one', async 
   const logoAt = 'https://s5-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/a.png';
   assert.ok(await findLogo(green, web({ 'job-boards.greenhouse.io/acmelabs': `<img src="${logoAt}?1">`, 'cdn.greenhouse.io': png() })));
   assert.equal(await findLogo(green, web({ 'job-boards.greenhouse.io/acmelabs': '<img src="https://evil.example/logos/a.png">', evil: png() })), null);
+});
+
+test('a Greenhouse logo with unusual letters in its file name is read, and an embedded form names its board', async () => {
+  const green = role({ applyUrl: 'http://job-boards.greenhouse.io/embed/job_app?for=acmelabs&token=1', applyHost: 'job-boards.greenhouse.io' });
+  const page = '<a href="https://acmelabs.global/" class="logo"><img src="https://s7-recruiting.cdn.greenhouse.io/external_greenhouse_job_boards/logos/400/1/original/Mark_›_Black.png?1"></a>';
+  assert.ok(await findLogo(green, web({ 'job-boards.greenhouse.io/acmelabs': page, 'cdn.greenhouse.io': png() })));
+  assert.ok(await findLogo(green, web({ 'job-boards.greenhouse.io/acmelabs': page, 'url=https://acmelabs.global&': png() })), 'the website the page links to');
 });
 
 test('a company without a logo is looked up again within hours', async () => {

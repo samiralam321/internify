@@ -8,7 +8,7 @@ import pg from 'pg';
  */
 
 /** Raise this whenever SCHEMA changes. Changes must keep working with the version already live. */
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 const SCHEMA = `
 create table if not exists schema_version (version int primary key, applied_at timestamptz not null default now());
 create table if not exists users (
@@ -173,6 +173,8 @@ create index if not exists reminders_waiting on reminders (send_at) where sent_a
 alter table push_subs add column if not exists batches int[];
 alter table push_subs add column if not exists software boolean not null default false;
 alter table seen_roles add column if not exists software boolean;
+-- Version 7: which rules proved a logo.
+alter table logos add column if not exists rules int not null default 1;
 insert into schema_version (version) values (${SCHEMA_VERSION}) on conflict do nothing;
 `;
 
