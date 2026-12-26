@@ -6,7 +6,8 @@ import App, { firstPage } from './App.tsx'
 import { startRipples } from './lib/motion'
 import { matchStatusBar } from './lib/device'
 import { firstFeed } from './lib/api'
-import { listenForOpens, resumed, returnToPlace } from './lib/place'
+import { listenForOpens, returnToPlace } from './lib/place'
+import { keepUpToDate } from './lib/update'
 
 // Links shared from the previous version used #opportunity= and #company=.
 const old = window.location.hash.match(/^#(opportunity|company)=([\w%-]+)$/)
@@ -29,26 +30,7 @@ startRipples()
 listenForOpens()
 ;(navigator as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => {})
 
-// Offline use and alerts. An app can stay open for days, so it asks for updates itself.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  // The saved copy opens at once. When a newer version arrives in the first seconds,
-  // before anything was touched, show that one; otherwise it waits for the next visit.
-  // Someone returning to where they left off is never interrupted.
-  if (navigator.serviceWorker.controller && !resumed()) {
-    let touched = false
-    for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, () => { touched = true }, { once: true, capture: true, passive: true })
-    document.addEventListener('visibilitychange', () => { touched = true }, { once: true })
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!touched && performance.now() < 20_000) window.location.reload() }, { once: true })
-  }
-  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').then((reg) => {
-    let asked = Date.now()
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden || Date.now() - asked < 3_600_000) return
-      asked = Date.now()
-      void reg.update().catch(() => {})
-    })
-  }, () => { /* private windows may refuse it; the site works without */ }))
-}
+if (import.meta.env.PROD && 'serviceWorker' in navigator) keepUpToDate()
 
 void Promise.all([firstFeed(), firstPage(window.location.pathname)]).then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>

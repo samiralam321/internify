@@ -508,6 +508,9 @@ body:has(.snack) .ask { visibility: hidden; }
 .snackspot { position: fixed; left: 50%; bottom: 1.25rem; translate: -50% 0; z-index: 45; width: min(100% - 2rem, 26rem); pointer-events: none; }
 .snack { display: flex; align-items: center; gap: 1rem; min-height: 3rem; padding: 0.375rem 0.5rem 0.375rem 1rem; border-radius: 0.75rem; background: var(--ink); color: var(--paper); box-shadow: var(--shadow); font-size: 0.9375rem; pointer-events: auto; }
 .snack p { flex: 1; }
+.snack .later { display: grid; place-items: center; width: 2.75rem; padding: 0; margin-left: -0.75rem; color: inherit; opacity: 0.75; }
+/* One message at a time: the short ones and the question about an application go first. */
+body:has(.snackspot:not(.update) > .snack, .ask) .update { visibility: hidden; }
 .snack button { min-height: 2.5rem; padding-inline: 0.75rem; font-weight: 700; color: var(--batch); }
 .dark .snack button { color: var(--batch-deep); }
 .ripple { position: fixed; z-index: 60; overflow: hidden; pointer-events: none; }

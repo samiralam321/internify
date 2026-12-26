@@ -40,7 +40,7 @@ Students miss good openings because they are scattered, already closed, or meant
 
 - Installs from the browser on Android, iPhone, Windows and Mac.
 - Opens at once from a copy on the device, and works without a network.
-- Updates itself in the background, but never while you are using it.
+- Updates itself in the background, and offers a Refresh button when you are in the middle of something.
 - Tabs keep their place, sheets follow your finger, and Back does what you expect.
 - Dark mode, keyboard shortcuts, screen reader labels and reduced motion are supported.
 

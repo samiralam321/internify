@@ -3,6 +3,7 @@ import { ApplyPrompt } from './components/ApplyPrompt';
 import { Footer } from './components/Footer';
 import { TrackerKeeper } from './components/Keep';
 import { Header } from './components/Header';
+import { UpdateBar } from './components/UpdateBar';
 import { Snackbar } from './components/Snackbar';
 import { CACHE, DataProvider } from './lib/api';
 import { applyBatchColour } from './lib/batch';
@@ -101,6 +102,7 @@ export function App() {
       <TrackerKeeper />
       <ApplyPrompt />
       <Snackbar />
+      <UpdateBar />
     </DataProvider>
   );
 }
