@@ -33,6 +33,9 @@ export function localApi() {
   const serve = (server) => {
       server.middlewares.use(async (req, res, next) => {
         const url = new URL(req.url ?? '/', `http://${req.headers.host}`);
+        // The same short links as in vercel.json.
+        const short = url.pathname.match(/^\/([rb])\/([\w-]+)$/);
+        if (short) { url.pathname = '/api/role'; url.search = `?${short[1] === 'r' ? 'share' : 'batch'}=${short[2]}`; }
         if (url.pathname === '/__mail') {
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify(outbox));

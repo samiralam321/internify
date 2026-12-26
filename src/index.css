@@ -231,6 +231,57 @@ main { position: relative; overflow-x: clip; }
 .resumesheet .pick { cursor: pointer; }
 .resumesheet .pick:focus-within { outline: 2px solid var(--link); outline-offset: 2px; }
 
+/* Can I trust this job? */
+.proof { display: grid; gap: 0.625rem; justify-items: start; }
+.proof ul { display: grid; gap: 0.5rem; padding: 0; margin: 0; list-style: none; }
+.proof li { display: flex; gap: 0.625rem; font-size: 0.9375rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.proof li > span { min-width: 0; }
+.proof li b { font-weight: 650; color: var(--ink); }
+.proof li svg { flex: none; margin-top: 0.1875rem; }
+.proof .ok svg { color: var(--good); }
+.proof .care svg, .proof .care b { color: var(--bad); }
+.proof .actions { align-items: center; }
+.quiet { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.25rem; font-size: 0.875rem; color: var(--ink-2); }
+.quiet:hover { text-decoration: underline; }
+.replies { display: grid; gap: 0.5rem; }
+.replies h3, .readyhead h3 { font-family: inherit; font-stretch: normal; letter-spacing: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.35; }
+.replies p { font-size: 0.9375rem; color: var(--ink-2); }
+.replybar { display: flex; gap: 2px; height: 0.625rem; border-radius: 0.3125rem; overflow: hidden; }
+.replybar i { flex: 0 1 0; background: var(--line); }
+.replybar .call { background: var(--good); }
+.replybar .no { background: var(--line-strong); }
+
+.proof .hint, .ready > .hint { font-size: 0.875rem; color: var(--ink-2); }
+
+/* Get ready: what to revise, questions to practise, and lines to use. */
+.ready { display: grid; gap: 0.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.fitcheck + .ready { padding-top: 0; border-top: 0; }
+.readyhead { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.readyhead span { font-size: 0.875rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ready h4 { margin-top: 0.5rem; font-family: inherit; font-stretch: normal; letter-spacing: 0; font-size: 0.9375rem; font-weight: 700; }
+.ready ul { display: grid; gap: 0.25rem; padding: 0; margin: 0; list-style: none; }
+.topics label { display: flex; gap: 0.75rem; padding-block: 0.5rem; cursor: pointer; }
+.topics input { flex: none; width: 1.25rem; height: 1.25rem; margin-top: 0.125rem; accent-color: var(--good); }
+.topics span { min-width: 0; font-size: 0.9375rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.topics b { display: block; font-weight: 650; color: var(--ink); }
+.topics input:checked + span b { text-decoration: line-through; text-decoration-color: var(--line-strong); }
+.asks details { border-top: 1px solid var(--line); }
+.asks details:last-child { border-bottom: 1px solid var(--line); }
+.asks summary { padding-block: 0.75rem; font-size: 0.9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.asks p { padding-bottom: 0.875rem; font-size: 0.9375rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.ready .lines { gap: 0.75rem; }
+.lines q { font-size: 0.9375rem; font-weight: 550; overflow-wrap: anywhere; }
+.lines p { font-size: 0.875rem; color: var(--ink-2); }
+
+.heard { display: grid; gap: 0.75rem; margin-bottom: 1.25rem; padding: 1rem 1.125rem; border-radius: 1rem; background: var(--wash); border: 1px solid var(--line); }
+.heard p { font-size: 0.9375rem; overflow-wrap: anywhere; }
+@media (max-width: 46rem) { .trackpage .heard { margin-top: 0.75rem; } }
+.heard .hint { font-size: 0.875rem; color: var(--ink-2); }
+
+.sharesheet .preview { display: grid; place-items: center; width: min(100%, 24rem, 48dvh); aspect-ratio: 1; margin-inline: auto; border-radius: 1rem; background: var(--wash); overflow: hidden; }
+.sharesheet .preview img { width: 100%; height: 100%; }
+.sharesheet .actions { justify-content: center; }
+
 /* One role in full: beside the list on a wide screen, in a sheet on a phone. */
 .roledetail { display: flex; flex-direction: column; min-height: 0; }
 .roledetail .body { overflow-y: auto; overscroll-behavior: contain; padding: 1.5rem; display: grid; gap: 1.25rem; align-content: start; }
@@ -346,6 +397,8 @@ html:has(.sheetbox[open]) { overflow: hidden; }
 .referband h2 { font-size: clamp(1.75rem, 3.4vw, 2.625rem); }
 .referband p { margin-top: 0.875rem; max-width: 52ch; color: var(--band-ink-2); }
 .referband .actions { margin-top: 1.5rem; }
+.twooffers { display: grid; gap: 2rem; }
+.twooffers .actions { margin-top: 1rem; }
 
 /* An employee badge: the lanyard slot, then who they are, then what was checked. */
 .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); gap: 1.25rem; }

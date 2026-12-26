@@ -46,13 +46,13 @@ export async function checkOpenings(db, jobs, fetcher = fetch) {
      update openings o set checked_at = now() from turn where o.id = turn.id returning o.id`, [[...byId.keys()], CONFIRM_MINUTES, AGAIN_HOURS]);
   await mapLimit(rows, 6, async ({ id }) => {
     const closed = await isClosed(/** @type {Opening} */ (byId.get(id)), fetcher);
-    if (closed !== null) await db.query('update openings set closed = case when $2 then least(closed + 1, 2) else 0 end where id = $1', [id, closed]);
+    if (closed !== null) await db.query('update openings set closed = case when $2 then least(closed + 1, 2) else 0 end, open_at = case when $2 then open_at else now() end where id = $1', [id, closed]);
   });
   return rows.length;
 }
 
-/** Openings found closed twice in a row; once could be a hiccup. @param {import('./db.js').Tx} db @param {string[]} ids @returns {Promise<Set<string>>} */
+/** Openings found closed twice in a row, because once could be a hiccup, and those an admin took off the list. @param {import('./db.js').Tx} db @param {string[]} ids @returns {Promise<Set<string>>} */
 export async function closedIds(db, ids) {
-  const { rows } = await db.query('select id from openings where closed >= 2 and id = any($1::text[])', [ids]);
+  const { rows } = await db.query('select id from openings where (closed >= 2 or hidden) and id = any($1::text[])', [ids]);
   return new Set(rows.map((r) => r.id));
 }

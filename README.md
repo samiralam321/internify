@@ -28,8 +28,12 @@ Students miss good openings because they are scattered, already closed, or meant
 | **Hear about new roles first** | Alerts on your phone for the batches you choose, and for software roles only if you like. |
 | **Best roles first** | Add your resume once, and the roles that fit you best come first, in the list and in alerts. It is worked out on your own device. |
 | **Check your fit** | See which skills match a role, what is missing and what to do about it. |
+| **Know it is real** | See when a job was last checked open, whether Apply leads to the company itself, and warnings about fees or reports from other students. |
+| **Get ready** | Save a role to get what to revise, questions to practise, and the lines of your resume to use. |
 | **Ask for a referral** | Three steps: pick a role, find the right person, send a note that is already written for you. |
 | **Track every application** | Saved, applied, interview, offer, with last dates, reminders and an optional backup. |
+| **See who replies** | Students say what they heard back. Totals are shown without names, once enough have answered. |
+| **Share it** | A ready picture for any role, or one link to everything open for your batch. |
 | **Plan ahead** | 47 yearly programs, hackathons and fellowships with their official links. |
 
 <div align="center">
@@ -47,6 +51,7 @@ Students miss good openings because they are scattered, already closed, or meant
 ## Private and safe by design
 
 - No account is needed to browse, check your fit, ask for a referral or use the tracker.
+- Reports and answers carry no name, email or account.
 - Your resume stays on your device. The optional deeper AI check asks first, and removes emails, phone numbers and links before sending.
 - Employees who offer referrals are verified through their company mailbox, and checked again every 90 days.
 - Sign-in uses one-time codes. There are no passwords to leak.

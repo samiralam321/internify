@@ -14,6 +14,14 @@
   },
   "rewrites": [
     {
+      "source": "/r/:id([\\w-]+)",
+      "destination": "/api/role?share=:id"
+    },
+    {
+      "source": "/b/:year(\\d{4})",
+      "destination": "/api/role?batch=:year"
+    },
+    {
       "source": "/((?!api/|assets/|logos/|media/|\\.).*)",
       "destination": "/index.html"
     }
@@ -75,7 +83,7 @@
       ]
     },
     {
-      "source": "/(review|api/.*)",
+      "source": "/(review|r/.*|b/.*|api/.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",

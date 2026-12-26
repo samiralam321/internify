@@ -1,6 +1,7 @@
 // What each opening asks for, as short facts from its page. The comparison with a
 // resume happens on the student's device (shared/fit.js), so no resume comes here.
 import { readJob } from '../shared/fit.js';
+import { asksFee } from './about.js';
 import { fail } from './http.js';
 import { findRole, jobText } from './jobtext.js';
 import { limit } from './limits.js';
@@ -14,9 +15,9 @@ const RETRY_HOURS = 8;
 
 /** @typedef {import('../shared/fit.js').Job} Job */
 
-/** @param {import('./db.js').Tx} db @param {string} id @param {Job} job */
-const keep = (db, id, job) => db.query(
-  'insert into needs (id, job, rules, tried_at) values ($1, $2, $3, now()) on conflict (id) do update set job = excluded.job, rules = excluded.rules, tried_at = now()', [id, JSON.stringify(job), RULES]);
+/** @param {import('./db.js').Tx} db @param {string} id @param {Job} job @param {string} text */
+const keep = (db, id, job, text) => db.query(
+  'insert into needs (id, job, rules, fee, tried_at) values ($1, $2, $3, $4, now()) on conflict (id) do update set job = excluded.job, fee = excluded.fee, rules = excluded.rules, tried_at = now()', [id, JSON.stringify(job), RULES, asksFee(text)]);
 
 /** `job` is null when the page cannot be read. @param {import('./db.js').Database} db @param {string | null} id @param {string} ip @param {typeof fetch} [fetcher] */
 export async function jobNeeds(db, id, ip, fetcher = fetch) {
@@ -28,7 +29,7 @@ export async function jobNeeds(db, id, ip, fetcher = fetch) {
   const text = role && (await jobText(role, fetcher));
   if (!text) return { job: null };
   const job = readJob(text, role.title);
-  await keep(db, /** @type {string} */ (id), job);
+  await keep(db, /** @type {string} */ (id), job, text);
   return { job };
 }
 
@@ -51,14 +52,14 @@ export async function readNeeds(db, jobs, fetcher = fetch) {
   const { rows } = await db.query(
     `with turn as (
        select id from needs where id = any($1::text[])
-          and (tried_at < now() - case when job is null then make_interval(hours => $3) else make_interval(days => $4) end or (rules <> $2 and tried_at < now() - interval '1 hour'))
+          and (tried_at < now() - case when job is null then make_interval(hours => $3) else make_interval(days => $4) end or ((rules <> $2 or (job is not null and fee is null)) and tried_at < now() - interval '1 hour'))
         order by tried_at > 'epoch', array_position($1::text[], id) limit ${PER_ROUND} for update skip locked)
      update needs n set tried_at = now(), rules = case when job is null then $2 else rules end from turn where n.id = turn.id returning n.id`, [ids, RULES, RETRY_HOURS, AGAIN_DAYS]);
   await mapLimit(rows, 6, async ({ id }) => {
     const role = /** @type {import('./jobtext.js').Role} */ (byId.get(id));
     // A page that does not answer today keeps what it said before.
     const text = await jobText(role, fetcher).catch(() => null);
-    if (text) await keep(db, id, readJob(text, role.title));
+    if (text) await keep(db, id, readJob(text, role.title), text);
   });
   return rows.length;
 }

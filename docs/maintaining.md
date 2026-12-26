@@ -57,6 +57,14 @@ Every push to `main` goes live on Vercel in about half a minute. Run `npm test` 
 - The backup is off until someone turns it on. `server/merge.js` joins two copies: the newest change to each role wins, and removed roles are remembered for 180 days so an old copy cannot bring them back.
 - Reminders need alerts, not an account.
 
+## Trust, plans and results
+
+- `server/about.js` answers `/api/role`. "Checked open" uses `openings.open_at`, which is set only when the page itself said it is open.
+- Reports only warn, from 3 students on. A "closed" report makes the page be checked again soon. Only an admin can take a role off the list, at `/review`.
+- One device counts once, and one network cannot reach the number alone. What students heard back is shown from 5 answers on, for the whole company.
+- `server/plan.js` writes each "Get ready" plan once for everyone: one at a time, at most 60 a day, the newest role first. Topics must quote the job page. Without AI the app shows a simpler plan from fixed rules. Raise `PLAN_RULES` when the instructions change.
+- `/r/<role>` and `/b/<year>` are the links people share. The server gives chat apps a preview, and the app opens the role or batch itself.
+
 ## Fit check
 
 - `shared/fit.js` holds the rules. To teach it a new skill, add one row there and a line in `tests/fit.test.js`.

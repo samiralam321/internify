@@ -273,7 +273,8 @@ export async function setWatch(db, user, body) {
 }
 
 /** Admin pages show email addresses, so they need a sign-in from the last day. */
-function requireAdmin(/** @type {User} */ user) {
+/** @returns {void} */
+export function requireAdmin(/** @type {User} */ user) {
   if (!user.admin) fail(403, 'Only an Internify admin can do this.');
   if (!user.adminFresh) fail(401, 'For safety, admin pages need a sign-in from the last 24 hours. Sign out, then sign in again.');
 }

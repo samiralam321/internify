@@ -29,6 +29,10 @@ export default function Privacy() {
         <p>Your resume stays on this device. The PDF is read here, and the comparison with every role runs here too, also the one in an alert. It stays until you remove it or sign out.</p>
         {ai && <p>If you press “Get a deeper check with AI”, your resume text and the job go through our server to Groq, a free AI service in the United States. Emails, phone numbers and links are taken out first, but your name is not, if it is in the text. We do not store the text or the answer, only how many checks you made that day. Groq does not train on it and does not keep it by default. It may log it for up to 30 days to fix errors or stop misuse.</p>}
         {resumeKept && <div><button type="button" className="btn" onClick={forgetResume}>Remove my resume from this device</button></div>}
+        <h2>If you report a job or say you heard back</h2>
+        <p>You need no account for this. We store the job, your answer and a scrambled mark made from a random number on this device, so one device counts once. We do not store your name, email or resume with it. What students heard back is shown only as totals for a company, once 5 or more have answered. Reports are deleted after 90 days and answers after 400.</p>
+        <h2>If you share a picture</h2>
+        <p>It is drawn on your device. It shows the job, and nothing about you.</p>
         <h2>If you ask for a referral</h2>
         <p>Your name, college, resume link, notes and the people you asked stay on this device. When you send a note from your own email or LinkedIn, we never see it. If you use a shared computer, clear them when you are done.</p>
         {kept && <div><button type="button" className="btn" onClick={forgetMe}>Clear my referral details from this device</button></div>}

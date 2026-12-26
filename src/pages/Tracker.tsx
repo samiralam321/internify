@@ -1,10 +1,14 @@
 import { ArrowUpRight, ChevronRight, CircleSlash, Handshake, RotateCcw, Trash2 } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { FitCheck } from '../components/FitCheck';
+import { GetReady } from '../components/GetReady';
+import { HeardBack } from '../components/HeardBack';
 import { Backup, Reminders } from '../components/Keep';
 import { Mark } from '../components/Mark';
+import { Replies } from '../components/Proof';
 import { Sheet } from '../components/Sheet';
 import { OPPORTUNITIES } from '../data/opportunities';
+import { useAbout } from '../lib/about';
 import { useFeed } from '../lib/api';
 import { leftToApply } from '../lib/applied';
 import { tick, useMedia } from '../lib/device';
@@ -122,6 +126,15 @@ function forInput(iso?: string | null) {
   return t > 0 ? new Date(t - new Date(t).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '';
 }
 
+/** Yearly programs are not jobs with a page of their own, so there is nothing to prepare from or count. */
+const PROGRAMS = new Set(OPPORTUNITIES.map((p) => p.id));
+
+/** What is known about the job itself. */
+function AboutJob({ item, wanted }: { item: Tracked; wanted: boolean }) {
+  const about = useAbout(item.id);
+  return <>{wanted && <GetReady id={item.id} about={about} />}<Replies about={about} company={item.company} /></>;
+}
+
 function Details({ entry, now, onStage }: { entry: Entry; now: number; onStage: (s: Stage) => void }) {
   const { item, job } = entry;
   const first = useRef(item);
@@ -179,6 +192,7 @@ function Details({ entry, now, onStage }: { entry: Entry; now: number; onStage: 
           {item.deadline && <div className="full"><dt>Last date</dt><dd className={soon ? 'soon' : undefined}>{shortDate(item.deadline)}{item.stage === 'saved' && !item.ended && entry.left >= 0 && !text.endsWith(shortDate(item.deadline)) && `. ${text}`}</dd></div>}
         </dl>}
         {item.stage === 'saved' && !item.ended && job?.kind !== 'challenge' && <FitCheck key={item.id} id={item.id} title={item.title} batches={job?.batches} applyUrl={job?.applyUrl} />}
+        {!PROGRAMS.has(item.id) && job?.kind !== 'challenge' && <AboutJob item={item} wanted={!item.ended && item.stage !== 'offer'} />}
         <div className="actions">
           {!item.ended && job?.company && job.kind !== 'challenge' && <Link className="btn small" to={`/referrals?role=${job.id}`}><Handshake size={16} aria-hidden="true" />Get referred</Link>}
           {item.ended && <button type="button" className="btn small" onClick={() => { tick(); put({ ...item, ended: null }); }}><RotateCcw size={16} aria-hidden="true" />Still in the running</button>}
@@ -221,11 +235,10 @@ export default function Tracker() {
 
   const all = useMemo(() => {
     const jobs = new Map(feed?.jobs.map((j) => [j.id, j]));
-    const programs = new Set(OPPORTUNITIES.map((p) => p.id));
     const whole = Boolean(feed?.sources.every((s) => s.ok));
     return Object.values(items).map((item): Entry => {
       const job = jobs.get(item.id);
-      return { item, job, gone: whole && !job && !programs.has(item.id), left: item.deadline ? Date.parse(item.deadline) - now : Infinity, meet: item.meet ? Date.parse(item.meet) : Infinity };
+      return { item, job, gone: whole && !job && !PROGRAMS.has(item.id), left: item.deadline ? Date.parse(item.deadline) - now : Infinity, meet: item.meet ? Date.parse(item.meet) : Infinity };
     });
   }, [items, feed, now]);
   const entries = all.filter((e) => !e.item.ended);
@@ -271,6 +284,7 @@ export default function Tracker() {
       </section>
       {!all.length ? <Empty /> : (
         <div className="wrap page trackpage" ref={box}>
+          <HeardBack items={all.map((e) => e.item).filter((t) => !PROGRAMS.has(t.id))} now={now} />
           {board ? (
             <div className="lanes">{STAGES.map((s) => {
               const list = listOf(s);

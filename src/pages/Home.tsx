@@ -1,4 +1,4 @@
-import { FileText, RefreshCw, Search, X } from 'lucide-react';
+import { FileText, RefreshCw, Search, Share2, X } from 'lucide-react';
 import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertButton } from '../components/AlertButton';
 import { LinkedInRow } from '../components/LinkedInRow';
@@ -7,9 +7,11 @@ import { Numerals } from '../components/Numerals';
 import { ResumeForm } from '../components/ResumeForm';
 import { RoleDetail } from '../components/RoleDetail';
 import { RoleRow } from '../components/RoleRow';
+import { ShareCard } from '../components/ShareCard';
 import { Sheet } from '../components/Sheet';
 import { useFeed, useReferrals } from '../lib/api';
 import { BATCHES, fit, setBatch, useBatch, type Batch } from '../lib/batch';
+import { batchCard, roleCard } from '../lib/card';
 import { isApple, isInstalled, useInstall, useMedia } from '../lib/device';
 import { ago, daysApart, plural, short, useNow } from '../lib/format';
 import { byFit, useBest, useMatches } from '../lib/match';
@@ -313,6 +315,11 @@ export function Home() {
           {wide && detail && <aside className="side" aria-label="Selected role">{detail}<p className="keys">Press <kbd>/</kbd> to search. Click a role, then <kbd>↑</kbd> <kbd>↓</kbd> to move through the list.</p></aside>}
         </div>
         {!wide && linkedReady && detail && <Sheet labelledBy="role-title" onClose={() => closeLayer('role')}>{detail}</Sheet>}
+        {feed && (query.get('share') === 'batch' || (query.get('share') === 'role' && linkedReady && shown)) && (
+          <Sheet labelledBy="share-title" onClose={() => closeLayer('share')}>
+            <ShareCard card={query.get('share') === 'role' && shown ? roleCard(shown) : batchCard(batch, sure)} onDone={() => closeLayer('share')} />
+          </Sheet>
+        )}
         {query.get('resume') === '1' && (
           <Sheet labelledBy="resume-title" onClose={() => closeLayer('resume')}>
             <div className="resumesheet">
@@ -331,11 +338,16 @@ export function Home() {
             <p>Pick a role. We open the right search for people in that team and write the note for you. You send it from your own email or LinkedIn. No sign-up, no fee.</p>
             <div className="actions"><Link className="onband" to="/referrals">Get a referral</Link></div>
           </div>
-          <div>
+          <div className="twooffers"><div>
             <h2 style={{ fontSize: '1.375rem' }}>Not sure where to start?</h2>
             <p>Google STEP, Amazon HackOn, Smart India Hackathon and 40 more yearly programs are sorted by company, with official links.</p>
             <div className="actions"><Link className="onband" to="/programs">See yearly programs</Link></div>
           </div>
+          <div>
+            <h2 style={{ fontSize: '1.375rem' }}>{batch === 'all' ? 'Know someone who is looking?' : 'Tell your batch'}</h2>
+            <p>{batch === 'all' ? 'Send this list to a friend.' : `Send your class group one link to everything open for the batch of ${batch}.`} It stays up to date.</p>
+            <div className="actions"><button type="button" className="onband" disabled={!feed} onClick={() => setQuery({ share: 'batch' }, { layer: true })}><Share2 size={16} aria-hidden="true" />Share this list</button></div>
+          </div></div>
         </div>
       </section>
     </>

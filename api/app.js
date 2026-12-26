@@ -1,3 +1,4 @@
+import { decideRole, flaggedRoles } from '../server/about.js';
 import { aiIsOn } from '../server/ai.js';
 import { cookie, currentUser, endAllSessions, endSession, finishLogin, hasSecret, readCookie, startLogin } from '../server/auth.js';
 import { database, hasDatabase } from '../server/db.js';
@@ -19,7 +20,7 @@ export function GET(/** @type {Request} */ req) {
     }
     const db = await database();
     const user = await currentUser(db, req);
-    if (op === 'review') return reply({ queue: await referrals.reviewQueue(db, user ?? fail(401, 'Sign in first.')) });
+    if (op === 'review') { const admin = user ?? fail(401, 'Sign in first.'); return reply({ queue: await referrals.reviewQueue(db, admin), roles: await flaggedRoles(db, admin) }); }
     const [referrers, me] = await Promise.all([referrals.listReferrers(db), user ? Promise.all([referrals.getMe(db, user), hasBackup(db, user)]).then(([mine, backup]) => ({ ...mine, backup })) : null]);
     return reply({ enabled: true, ai: aiIsOn(), referrers, me });
   });
@@ -64,6 +65,7 @@ export function POST(/** @type {Request} */ req) {
       case 'report': await referrals.reportReferrer(db, user, body); break;
       case 'watch': await referrals.setWatch(db, user, body); break;
       case 'review.decide': await referrals.reviewReferrer(db, user, body); break;
+      case 'role.decide': await decideRole(db, user, body); break;
       case 'tracker.off': await dropTracker(db, user); break;
       case 'account.delete':
         await referrals.deleteAccount(db, user);

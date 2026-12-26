@@ -5,6 +5,7 @@ import { getFeed } from '../server/feed.js';
 import { readNeeds } from '../server/fit.js';
 import { withLogos } from '../server/logos.js';
 import { checkOpenings, closedIds } from '../server/openings.js';
+import { writePlan } from '../server/plan.js';
 import { announce, remind } from '../server/push.js';
 
 const SAVE_EVERY = 10 * 60_000;
@@ -50,7 +51,7 @@ function dress(raw) {
           await quickly(announce(db, open), 15_000);
         }
         // Then the slower checks, for the next visitors.
-        if (db) await Promise.all([quickly(checkOpenings(db, raw.jobs), 20_000), quickly(refreshBoards(db), 22_000)]);
+        if (db) await Promise.all([quickly(checkOpenings(db, raw.jobs), 20_000), quickly(refreshBoards(db), 22_000), (process.env.VERCEL_ENV ?? 'production') === 'production' ? quickly(writePlan(db, open), 24_000) : null]);
       })());
       return feed;
     })();

@@ -8,7 +8,7 @@ import pg from 'pg';
  */
 
 /** Raise this whenever SCHEMA changes. Changes must keep working with the version already live. */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 const SCHEMA = `
 create table if not exists schema_version (version int primary key, applied_at timestamptz not null default now());
 create table if not exists users (
@@ -182,6 +182,32 @@ create table if not exists needs (
   rules int not null default 0,
   tried_at timestamptz not null default 'epoch'
 );
+-- Version 9: what students say about an opening, and how to get ready for it. "who" is a mark that cannot be read back.
+alter table openings add column if not exists open_at timestamptz;
+alter table openings add column if not exists hidden boolean not null default false;
+alter table needs add column if not exists fee boolean;
+create table if not exists role_flags (
+  role_id text not null,
+  who text not null,
+  kind text not null,
+  at timestamptz not null default now(),
+  primary key (role_id, who)
+);
+create table if not exists replies (
+  role_id text not null,
+  who text not null,
+  company text not null,
+  answer text not null,
+  at timestamptz not null default now(),
+  primary key (role_id, who)
+);
+create index if not exists replies_company on replies (company, at);
+create table if not exists plans (
+  id text primary key,
+  body jsonb,
+  rules int not null,
+  tried_at timestamptz not null
+);
 insert into schema_version (version) values (${SCHEMA_VERSION}) on conflict do nothing;
 `;
 
@@ -245,8 +271,11 @@ export async function tidy(db) {
   await db.query('delete from sessions where expires_at < now()');
   await db.query("delete from requests where status <> 'referred' and updated_at < now() - interval '180 days'");
   await db.query("delete from seen_roles where first_seen < now() - interval '120 days'");
-  await db.query("delete from openings where checked_at < now() - interval '30 days'");
+  await db.query("delete from openings where checked_at < now() - interval '30 days' and not hidden");
   await db.query("delete from needs where tried_at < now() - interval '30 days'");
+  await db.query("delete from role_flags where at < now() - interval '90 days'");
+  await db.query("delete from replies where at < now() - interval '400 days'");
+  await db.query("delete from plans where tried_at < now() - interval '180 days'");
   await db.query('delete from reminders where until < now()');
   // An app that has not been opened for four months stops getting alerts.
   await db.query("delete from push_subs where updated_at < now() - interval '120 days'");

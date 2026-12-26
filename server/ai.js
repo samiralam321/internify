@@ -17,7 +17,7 @@ export const aiIsOn = () => Boolean(process.env.GROQ_API_KEY) && perStudent() > 
 const MAX_PART = 6000;
 const MAX_ANSWER = 2800;
 
-const list = (/** @type {Record<string, object>} */ properties) => ({ type: 'array', items: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false } });
+export const list = (/** @type {Record<string, object>} */ properties) => ({ type: 'array', items: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false } });
 const PROPERTIES = {
   readable: { type: 'boolean', description: 'false when the job text does not describe a job, for example an error page, or the resume text is not a resume' },
   matches: list({ need: { type: 'string', description: 'What the job asks for, in a few words' }, quote: { type: 'string', description: 'Words copied exactly from the resume that show it, at most 20 words in one unbroken piece' } }),
@@ -65,7 +65,7 @@ export const withoutContacts = (s) => s
 const squash = (/** @type {string} */ s) => s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}+#]/gu, '');
 /** Text from the answer, without links or invisible characters. @param {unknown} v @param {number} max */
 // oxlint-disable-next-line no-control-regex -- stripping control characters is the point
-const said = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/\s+/g, ' ').trim().slice(0, max) : '');
+export const said = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
 /** Whether a tip offers a ready-made line with something the resume does not say. A student could copy it and claim what they never did. @param {string} tip @param {string} resume */
 function invents(tip, resume) {
@@ -146,19 +146,23 @@ async function take(db, key, max) {
 const giveBack = (/** @type {import('./db.js').Tx} */ db, /** @type {string} */ key) =>
   db.query(`update rate_limits set n = greatest(n - 1, 0) where key = $1 and window_start = ${TODAY}`, [key]);
 
-/** Asks each model in turn until one gives a usable answer. @param {string} resume @param {string} job @param {typeof fetch} fetcher @returns {Promise<{answer?: any, model?: string, wait: number}>} The answer, or how many seconds until a model is free again when all are used up. */
-async function ask(resume, job, fetcher) {
+/**
+ * Asks each model in turn until one gives a usable answer.
+ * @param {{name: string, schema: object, system: string, user: string, most: number, models: string[][]}} what @param {(answer: any) => boolean} usable @param {typeof fetch} fetcher
+ * @returns {Promise<{answer?: any, model?: string, wait: number}>} The answer, or how many seconds until a model is free again when all are used up.
+ */
+export async function askModels({ name, schema, system, user, most, models }, usable, fetcher) {
   /** @type {number[]} */
   const waits = [];
-  for (const [model, effort] of MODELS) {
+  for (const [model, effort] of models) {
     try {
       const res = await fetcher(process.env.GROQ_URL || 'https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { authorization: `Bearer ${process.env.GROQ_API_KEY?.trim()}`, 'content-type': 'application/json' },
         body: JSON.stringify({
-          model, temperature: 0.2, max_completion_tokens: MAX_ANSWER, reasoning_effort: effort, include_reasoning: false,
-          response_format: { type: 'json_schema', json_schema: { name: 'fit', strict: true, schema: SCHEMA } },
-          messages: [{ role: 'system', content: RULES }, { role: 'user', content: `<resume>\n${resume}\n</resume>\n\n<job>\n${job}\n</job>\n\nHow well does this resume fit this job?` }],
+          model, temperature: 0.2, max_completion_tokens: most, reasoning_effort: effort, include_reasoning: false,
+          response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
+          messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
         }),
         signal: AbortSignal.timeout(15_000),
       });
@@ -175,11 +179,16 @@ async function ask(resume, job, fetcher) {
       console.log('ai check:', model, choice?.finish_reason, body?.usage?.prompt_tokens, body?.usage?.completion_tokens);
       if (choice?.finish_reason !== 'stop') continue;
       const answer = JSON.parse(choice.message.content);
-      if (answer?.readable === false || checked(answer, resume)) return { answer, model, wait: 0 };
+      if (usable(answer)) return { answer, model, wait: 0 };
     } catch (err) { console.error('ai check:', model, err instanceof Error ? err.name : 'failed'); }
   }
-  return { wait: waits.length === MODELS.length ? Math.min(...waits) : 0 };
+  return { wait: waits.length === models.length ? Math.min(...waits) : 0 };
 }
+
+/** @param {string} resume @param {string} job @param {typeof fetch} fetcher */
+const ask = (resume, job, fetcher) => askModels(
+  { name: 'fit', schema: SCHEMA, system: RULES, user: `<resume>\n${resume}\n</resume>\n\n<job>\n${job}\n</job>\n\nHow well does this resume fit this job?`, most: MAX_ANSWER, models: MODELS },
+  (answer) => answer?.readable === false || Boolean(checked(answer, resume)), fetcher);
 
 /**
  * @param {import('./db.js').Database} db @param {import('./auth.js').User} user @param {any} body @param {string} ip @param {typeof fetch} [fetcher]

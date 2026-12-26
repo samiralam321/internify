@@ -26,6 +26,22 @@ export interface LiveRole {
   firstPostedAt: string;
 }
 
+/** What is known about one role beyond its post. */
+export interface About {
+  /** When its own page was last seen open. */
+  openAt: string | null;
+  /** The job page asks applicants for money. */
+  fee: boolean;
+  /** How many students reported it; 0 until enough of them agree. */
+  closed: number;
+  fake: number;
+  plan: { topics: { topic: string; cover: string }[]; questions: { ask: string; tip: string }[] } | null;
+  /** What students heard from this company; null until enough of them told us. */
+  replies: { told: number; calls: number; no: number } | null;
+}
+
+export interface FlaggedRole { id: string; title: string; company: string | null; hidden: boolean; closed: number; fake: number }
+
 export interface Feed {
   fetchedAt: string;
   sources: { ok: boolean; latestPostAt: string | null; roles: number }[];
