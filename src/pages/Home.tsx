@@ -17,8 +17,8 @@ import type { LiveRole, RoleKind } from '../types/live';
 const KINDS: { id: RoleKind; label: string }[] = [
   { id: 'internship', label: 'Internships' },
   { id: 'fulltime', label: 'Full-time' },
-  { id: 'contract', label: 'Hourly contracts' },
   { id: 'challenge', label: 'Challenges' },
+  { id: 'contract', label: 'Hourly contracts' },
 ];
 
 /** When this person last had the page open, read once per visit. */
@@ -195,6 +195,7 @@ export function Home() {
     <RoleRow key={r.id} role={r} now={now} open={shown?.id === r.id} onOpen={openRole}
       isNew={Boolean(lastVisit && r.firstPostedAt > lastVisit)} canRefer={Boolean(refer(r))} />
   );
+  const kindChip = (k: typeof KINDS[number]) => <button key={k.id} type="button" className="chip" aria-pressed={kind === k.id} onClick={() => setQuery({ type: kind === k.id ? null : k.id, role: null })}>{k.label}</button>;
   const detail = shown && <RoleDetail key={shown.id} role={shown} batch={batch} now={now} helpers={refer(shown)} />;
 
   return (
@@ -238,8 +239,9 @@ export function Home() {
               <input ref={search} id="q" className="input" type="search" enterKeyHint="search" autoComplete="off" value={q} placeholder="Company, role or city" onChange={(e) => setQuery({ q: e.target.value, role: null })} />
             </div>
             <div className="chips" role="group" aria-label="Filter roles">
-              {KINDS.map((k) => <button key={k.id} type="button" className="chip" aria-pressed={kind === k.id} onClick={() => setQuery({ type: kind === k.id ? null : k.id, role: null })}>{k.label}</button>)}
+              {KINDS.slice(0, 2).map(kindChip)}
               <button type="button" className="chip" aria-pressed={remote} onClick={() => setQuery({ remote: remote ? null : '1', role: null })}>Remote</button>
+              {KINDS.slice(2).map(kindChip)}
               <button type="button" className="chip" aria-pressed={paid} onClick={() => setQuery({ paid: paid ? null : '1', role: null })}>Pay stated</button>
             </div>
           </div>

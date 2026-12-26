@@ -567,7 +567,7 @@ body:has(.snack) .ask { visibility: hidden; }
   .pagehead p { margin-top: 0.5rem; font-size: 1rem; }
   .page { padding-block: 1.5rem 3rem; }
   .snackspot { bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
-  .tools .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding-inline: 1rem; width: calc(100% + 2rem); scrollbar-width: none; }
+  .tools .chips { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 1rem; margin-inline: -1rem; padding-inline: 1rem; width: calc(100% + 2rem); scrollbar-width: none; }
   .fresh { top: 4.75rem; }
   .foot .wrap { grid-template-columns: minmax(0, 1fr); }
   .prog { scroll-margin-top: 13rem; }
