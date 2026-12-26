@@ -26,7 +26,8 @@ Students miss good openings because they are scattered, already closed, or meant
 |---|---|
 | **See what is open for your batch** | Pick your graduation year. New roles appear on their own, and closed ones leave. |
 | **Hear about new roles first** | Alerts on your phone for the batches you choose, and for software roles only if you like. |
-| **Check your fit** | Compare your resume with a role and see what is missing. The comparison runs on your own device. |
+| **Best roles first** | Add your resume once, and the roles that fit you best come first, in the list and in alerts. It is worked out on your own device. |
+| **Check your fit** | See which skills match a role, what is missing and what to do about it. |
 | **Ask for a referral** | Three steps: pick a role, find the right person, send a note that is already written for you. |
 | **Track every application** | Saved, applied, interview, offer, with last dates, reminders and an optional backup. |
 | **Plan ahead** | 47 yearly programs, hackathons and fellowships with their official links. |

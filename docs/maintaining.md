@@ -61,6 +61,8 @@ Every push to `main` goes live on Vercel in about half a minute. Run `npm test` 
 
 - `shared/fit.js` holds the rules. To teach it a new skill, add one row there and a line in `tests/fit.test.js`.
 - The server turns a job page into short facts that every visitor can share. A site that does not allow automated reading is never opened: the student pastes the text instead.
+- `server/fit.js` reads each opening's page once and keeps those facts in the `needs` table: 12 pages a round, the newest first. Raise `RULES` there when `readJob` changes.
+- `shared/rate.js` gives the fit of one role. The list (`src/lib/match.ts`), the full check and the alerts all use it, and it runs only on the device. For alerts the page leaves the skills, not the resume, in the `me-1` cache for `dev/sw.js`.
 - The AI check sends a resume only when a signed-in student asks, and neither stores nor logs it. A quote that is not in the resume is dropped, and the fixed rules decide batch, marks and degree.
 
 ## Logos

@@ -1,11 +1,13 @@
 // @ts-nocheck: this file runs in the service worker, which has its own set of globals.
 // The service worker: opens the app without a network and shows alerts.
-// It never stores anything from /api except company logos, so no personal
-// data is left on a shared computer.
+// It never stores anything from /api except company logos. The one personal thing
+// it reads is the list of skills the page left for it, which goes when the resume goes.
 const VERSION = '__VERSION__';
 const FILES = ['__FILES__'];
 const APP = `app-${VERSION}`;
 const PICTURES = 'pictures-1';
+/** Written by src/lib/match.ts. */
+const ME = 'me-1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -17,7 +19,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name !== APP && name !== PICTURES) await caches.delete(name);
+    for (const name of await caches.keys()) if (![APP, PICTURES, ME].includes(name)) await caches.delete(name);
     await self.clients.claim();
   })());
 });
@@ -60,11 +62,31 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
+/* __RATE__ */
+
+/** Says how well new roles fit the resume on this device. Nothing about it is sent anywhere. */
+async function withFit(news) {
+  try {
+    const me = await (await caches.match('/me', { cacheName: ME }))?.json();
+    if (!me || !Array.isArray(news.roles) || !news.roles.length) return news;
+    const good = news.roles.map((r) => ({ r, fit: rate(r.job, me, r.open) })).filter(({ fit }) => isGood(fit))
+      .sort((a, b) => (b.fit.verdict === 'strong') - (a.fit.verdict === 'strong') || b.fit.score - a.fit.score);
+    if (!good.length) return news;
+    const [{ r, fit }] = good;
+    const how = `${fit.verdict === 'strong' ? 'Strong' : 'Possible'} fit for you: ${fit.have} of ${fit.of} skills`;
+    // One role: its name is the title already.
+    if (/^\/\?role=/.test(news.url ?? '')) return { ...news, body: [how, r.pay].filter(Boolean).join(' · ') };
+    const name = r.company ? `${r.title} at ${r.company}` : r.title;
+    const rest = good.length - 1;
+    return { ...news, title: `${news.title}, ${good.length} may suit you`, body: `${name}. ${how}${rest ? `, and ${rest} more` : ''}.` };
+  } catch { return news; }
+}
+
 self.addEventListener('push', (event) => {
   let news = {};
   try { news = event.data?.json() ?? {}; } catch { /* show the general message */ }
   event.waitUntil(Promise.all([
-    self.registration.showNotification(String(news.title || 'New roles on Internify'), {
+    withFit(news).then((news) => self.registration.showNotification(String(news.title || 'New roles on Internify'), {
       body: String(news.body || 'Open the app to see them.'),
       icon: '/icons/icon-192.png',
       badge: '/icons/badge.png',
@@ -73,7 +95,7 @@ self.addEventListener('push', (event) => {
       vibrate: [120, 60, 120],
       renotify: true,
       data: { url: typeof news.url === 'string' && /^\/(?!\/)/.test(news.url) ? news.url : '/' },
-    }),
+    })),
     self.navigator.setAppBadge?.().catch(() => {}),
   ]));
 });

@@ -1,9 +1,10 @@
-import { RefreshCw, Search, X } from 'lucide-react';
+import { FileText, RefreshCw, Search, X } from 'lucide-react';
 import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertButton } from '../components/AlertButton';
 import { LinkedInRow } from '../components/LinkedInRow';
 import { PullToRefresh } from '../components/PullToRefresh';
 import { Numerals } from '../components/Numerals';
+import { ResumeForm } from '../components/ResumeForm';
 import { RoleDetail } from '../components/RoleDetail';
 import { RoleRow } from '../components/RoleRow';
 import { Sheet } from '../components/Sheet';
@@ -11,8 +12,11 @@ import { useFeed, useReferrals } from '../lib/api';
 import { BATCHES, fit, setBatch, useBatch, type Batch } from '../lib/batch';
 import { isApple, isInstalled, useInstall, useMedia } from '../lib/device';
 import { ago, daysApart, plural, short, useNow } from '../lib/format';
+import { byFit, useBest, useMatches } from '../lib/match';
 import { resumed } from '../lib/place';
+import { useResume } from '../lib/resume';
 import { Link, closeLayer, setQuery, useRoute } from '../lib/router';
+import { say } from '../lib/snack';
 import type { LiveRole, RoleKind } from '../types/live';
 
 const KINDS: { id: RoleKind; label: string }[] = [
@@ -41,6 +45,9 @@ function dayGroup(iso: string, now: number) {
 /** Rows drawn before anything else, enough to fill a tall screen. The rest follow at once, without holding up a tap. */
 const FIRST_ROWS = 10;
 
+const BEST = 'Best for you';
+const NO_ROLES: LiveRole[] = [];
+
 interface Group { label: string; roles: LiveRole[] }
 function firstOf(groups: Group[], limit: number): Group[] {
   const out: Group[] = [];
@@ -64,6 +71,20 @@ function BatchPicker({ batch }: { batch: Batch }) {
         </label>
       ))}
     </fieldset>
+  );
+}
+
+const openResume = () => setQuery({ resume: '1' }, { layer: true });
+
+/** Asks for the resume once, on the list it will sort. */
+function FitRow({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="installrow fitrow">
+      <span className="bars" aria-hidden="true"><i /><i /><i /></span>
+      <p><b>See which roles fit you best.</b> Add your resume once. It stays on this device.</p>
+      <button type="button" className="btn small solid" onClick={openResume}><FileText size={16} aria-hidden="true" />Add resume</button>
+      <button type="button" className="save" aria-label="Do not show this again" onClick={onClose}><X size={18} aria-hidden="true" /></button>
+    </div>
   );
 }
 
@@ -102,6 +123,11 @@ export function Home() {
   const paid = query.get('paid') === '1';
   const sort = query.get('sort') ?? 'new';
 
+  const resume = useResume();
+  const matches = useMatches();
+  const [askFit, setAskFit] = useState(() => { try { return localStorage.getItem('internify:nofit') === null; } catch { return true; } });
+  const hideFit = () => { setAskFit(false); try { localStorage.setItem('internify:nofit', '1'); } catch { /* asked again next time */ } };
+
   const helpers = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of referrers) if (r.slotsLeft > 0) m.set(r.companySlug, (m.get(r.companySlug) ?? 0) + 1);
@@ -122,8 +148,13 @@ export function Home() {
     });
     if (sort === 'pay') return [...list].sort((a, b) => (b.payMonthly ?? -1) - (a.payMonthly ?? -1));
     if (sort === 'closing') return [...list].sort((a, b) => (a.deadline ?? '9').localeCompare(b.deadline ?? '9'));
+    if (sort === 'fit' && matches) return [...list].sort(byFit(matches));
     return list;
-  }, [forBatch, q, kind, remote, paid, sort]);
+  }, [forBatch, q, kind, remote, paid, sort, matches]);
+  const fitting = useBest(roles, matches);
+  const byDay = sort === 'new' || (sort === 'fit' && !matches);
+  // Someone searching wants what they typed, in its usual order.
+  const best = byDay && !q ? fitting : NO_ROLES;
 
   // A shared link opens its role even when the visitor's batch would hide it.
   const pinned = linked && !roles.some((r) => r.id === linked) ? feed?.jobs.find((j) => j.id === linked) : undefined;
@@ -135,7 +166,7 @@ export function Home() {
   }, [linkedReady, linked]);
 
   // A wide screen always shows one role beside the list.
-  const shown = feed?.jobs.find((j) => j.id === linked) ?? (wide ? roles[0] : undefined);
+  const shown = feed?.jobs.find((j) => j.id === linked) ?? (wide ? best[0] ?? roles[0] : undefined);
   const openRole = useCallback((id: string) => setQuery({ role: id }, { layer: !wide }), [wide]);
 
   useEffect(() => {
@@ -171,13 +202,15 @@ export function Home() {
   }, [phone]);
 
   const groups = useMemo(() => {
-    const out: Group[] = [];
+    const out: Group[] = best.length ? [{ label: BEST, roles: best }] : [];
+    const top = new Set(best.map((r) => r.id));
     for (const r of roles) {
-      const label = sort === 'new' ? dayGroup(r.postedAt, now) : sort === 'pay' ? 'Highest pay first' : 'Closing soonest first';
+      if (top.has(r.id)) continue;
+      const label = byDay ? dayGroup(r.postedAt, now) : sort === 'fit' ? 'Best fit first' : sort === 'pay' ? 'Highest pay first' : 'Closing soonest first';
       if (out.at(-1)?.label === label) out.at(-1)?.roles.push(r); else out.push({ label, roles: [r] });
     }
     return out;
-  }, [roles, sort, now]);
+  }, [roles, best, byDay, sort, now]);
 
   // The first screen is drawn alone, then the whole list. After that, a tap on a
   // filter answers at once and the list follows it.
@@ -194,7 +227,7 @@ export function Home() {
   const refer = (r: LiveRole) => helpers.get(r.companySlug ?? '') ?? 0;
   const row = (r: LiveRole) => (
     <RoleRow key={r.id} role={r} now={now} open={shown?.id === r.id} onOpen={openRole}
-      isNew={Boolean(lastVisit && r.firstPostedAt > lastVisit)} canRefer={Boolean(refer(r))} />
+      isNew={Boolean(lastVisit && r.firstPostedAt > lastVisit)} canRefer={Boolean(refer(r))} match={matches?.[r.id]} />
   );
   const kindChip = (k: typeof KINDS[number]) => <button key={k.id} type="button" className="chip" aria-pressed={kind === k.id} onClick={() => setQuery({ type: kind === k.id ? null : k.id, role: null })}>{k.label}</button>;
   const detail = shown && <RoleDetail key={shown.id} role={shown} batch={batch} now={now} helpers={refer(shown)} />;
@@ -226,8 +259,8 @@ export function Home() {
             {!phone && <AlertButton />}
             <button type="button" className="btn icon" onClick={() => void refresh()} disabled={refreshing} aria-label="Check for new roles now" title="Check for new roles now"><RefreshCw size={16} className={refreshing ? 'spin' : undefined} aria-hidden="true" /></button>
             <label className="sr" htmlFor="sort">Sort roles</label>
-            <select id="sort" className="input" value={sort} onChange={(e) => setQuery({ sort: e.target.value === 'new' ? null : e.target.value, role: null })}>
-              <option value="new">Newest first</option><option value="pay">Highest pay first</option><option value="closing">Closing soonest</option>
+            <select id="sort" className="input" value={sort === 'fit' && !matches ? 'new' : sort} onChange={(e) => setQuery({ sort: e.target.value === 'new' ? null : e.target.value, role: null })}>
+              <option value="new">Newest first</option>{matches && <option value="fit">Best fit</option>}<option value="pay">Highest pay first</option><option value="closing">Closing soonest</option>
             </select>
           </div>
         </div>
@@ -250,7 +283,7 @@ export function Home() {
 
         <div className="wrap deck">
           <div>
-          <InstallRow />
+          {feed && !resume && askFit ? <FitRow onClose={hideFit} /> : <InstallRow />}
           {waiting > 0 && <button type="button" className="btn solid fresh" onClick={() => { showWaiting(); setQuery({ role: null }); }}><RefreshCw size={16} aria-hidden="true" />Show {plural(waiting, 'new role')}</button>}
           {!feed && !error && <div aria-hidden="true">{[62, 48, 70, 55, 66, 44].map((w) => <div key={w} className="skeleton"><i className="box" /><i style={{ '--w': `${w}%` } as React.CSSProperties} /></div>)}</div>}
           {!feed && error && (
@@ -262,7 +295,10 @@ export function Home() {
           )}
           {linked && feed && !linkedReady && !refreshing && <p className="note" style={{ marginTop: '1.25rem' }}>The role you followed has closed or is too old to list. Here is what is open now.</p>}
           {pinned && <><h2 className="day">Shared with you</h2><ul>{row(pinned)}</ul></>}
-          {drawn.map((g, i) => <div key={g.label}><h2 className="day">{g.label}</h2><ul>{g.roles.map(row)}</ul>{i === 0 && <LinkedInRow words={q} />}</div>)}
+          {drawn.map((g, i) => <div key={g.label}>
+            {g.label === BEST ? <div className="besthead"><h2 className="day">{g.label}</h2><button type="button" onClick={openResume}>Change resume</button></div> : <h2 className="day">{g.label}</h2>}
+            <ul>{g.roles.map(row)}</ul>{i === (drawn[0].label === BEST && drawn.length > 1 ? 1 : 0) && <LinkedInRow words={q} />}
+          </div>)}
           {feed && !drawn.length && <LinkedInRow words={q} />}
           {feed && !drawn.length && !roles.length && !pinned && (
             <div className="empty">
@@ -277,6 +313,15 @@ export function Home() {
           {wide && detail && <aside className="side" aria-label="Selected role">{detail}<p className="keys">Press <kbd>/</kbd> to search. Click a role, then <kbd>↑</kbd> <kbd>↓</kbd> to move through the list.</p></aside>}
         </div>
         {!wide && linkedReady && detail && <Sheet labelledBy="role-title" onClose={() => closeLayer('role')}>{detail}</Sheet>}
+        {query.get('resume') === '1' && (
+          <Sheet labelledBy="resume-title" onClose={() => closeLayer('resume')}>
+            <div className="resumesheet">
+              <h2 id="resume-title">{resume ? 'Change your resume' : 'Add your resume'}</h2>
+              <p>We compare it with every role on the list, here on your device, and put the best ones on top.</p>
+              <ResumeForm kept={Boolean(resume)} onDone={() => { say('Resume added. Your best roles come first.'); closeLayer('resume'); }} onCancel={() => closeLayer('resume')} />
+            </div>
+          </Sheet>
+        )}
       </section>
 
       <section className="band referband">

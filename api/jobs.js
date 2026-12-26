@@ -2,6 +2,7 @@ import { waitUntil } from '@vercel/functions';
 import { boardJobs, refreshBoards } from '../server/boards.js';
 import { database, hasDatabase } from '../server/db.js';
 import { getFeed } from '../server/feed.js';
+import { readNeeds } from '../server/fit.js';
 import { withLogos } from '../server/logos.js';
 import { checkOpenings, closedIds } from '../server/openings.js';
 import { announce, remind } from '../server/push.js';
@@ -44,8 +45,9 @@ function dress(raw) {
         await keepCopy(feed);
         // A preview shares the database, and must not use up or send the real alerts.
         if (db && (process.env.VERCEL_ENV ?? 'production') === 'production') {
+          // A new role is read first, so its alert can say how well it fits.
+          await Promise.all([quickly(readNeeds(db, open), 12_000), quickly(remind(db), 15_000)]);
           await quickly(announce(db, open), 15_000);
-          await quickly(remind(db), 15_000);
         }
         // Then the slower checks, for the next visitors.
         if (db) await Promise.all([quickly(checkOpenings(db, raw.jobs), 20_000), quickly(refreshBoards(db), 22_000)]);

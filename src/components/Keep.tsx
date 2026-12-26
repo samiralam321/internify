@@ -4,18 +4,20 @@ import { sendReminders, turnOn, useAlerts, useChoice } from '../lib/alerts';
 import { useAction, useFeed, useReferrals } from '../lib/api';
 import { signOut, startWithAccount, turnOffBackup, turnOnBackup, useBackup, useBackupKeeper } from '../lib/backup';
 import { ago, useNow } from '../lib/format';
+import { useMatchKeeper } from '../lib/match';
 import { remindersFor } from '../lib/reminders';
 import { Link } from '../lib/router';
 import { say } from '../lib/snack';
 import { learnDeadlines, useTracker } from '../lib/tracker';
 import { SignIn } from './SignIn';
 
-/** Works behind every page: last dates, reminders and the backup. */
+/** Works behind every page: last dates, reminders, the backup and how well each role fits. */
 export function TrackerKeeper() {
   const { feed } = useFeed();
   const items = useTracker();
   const alerts = useAlerts();
   useBackupKeeper();
+  useMatchKeeper();
   useEffect(() => { if (feed) learnDeadlines(feed.jobs); }, [feed, items]);
   useEffect(() => {
     if (alerts !== 'on') return;

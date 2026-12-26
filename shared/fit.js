@@ -1,6 +1,7 @@
 // "Am I a good fit?": compares a resume with a job by fixed rules. It costs nothing to run.
 // The server uses `readJob` on the job page. `compare` runs on the student's device, so the
 // resume never leaves it. No lookbehind in the patterns: older iPhones cannot read it.
+import { rate } from './rate.js';
 
 /** @typedef {'code' | 'build' | 'data' | 'cloud' | 'theory' | 'ml' | 'office' | 'design' | 'business' | 'hardware'} Group */
 /** @typedef {{name: string, group: Group, find: RegExp, near?: string, gives: string[], line?: RegExp}} Skill */
@@ -304,6 +305,13 @@ export function named(words) {
 }
 /** Every skill a resume shows, also those that come with another one. @param {string} resume */
 export const skillsOf = (resume) => new Set(readResume(resume).has.keys());
+/** @param {ReturnType<typeof readResume>} me @param {string} resume @returns {import('./rate.js').Profile} */
+const facts = (me, resume) => ({
+  skills: [...me.has.keys()], year: me.year, cgpa: me.cgpa, phd: /\bph\.?\s?d\b/i.test(resume),
+  master: /\bmaster|\bm\.? ?tech|\bm\.? ?sc|\bmca\b|\bmba\b|\bm\.? ?s\b|dual degree|integrated/i.test(resume),
+});
+/** The few facts a resume is matched by. @param {string} resume */
+export const profileOf = (resume) => facts(readResume(resume), resume);
 /** What to do about a missing skill, starting from what the student knows. @param {string} name @param {Set<string>} has */
 export function stepFor(name, has) {
   const { near, group } = get(name);
@@ -317,27 +325,22 @@ export function stepFor(name, has) {
  */
 export function compare(job, resume, batches = []) {
   const me = readResume(resume);
+  const own = facts(me, resume);
+  const { verdict, missing } = rate(job, own, batches);
   const open = batches.length ? batches : job.batches;
-  const weight = [0.5, 1, 2.5];
   const matches = [];
   const gaps = [];
   /** @type {string[]} */
   const unproven = [];
-  let got = 0;
-  let total = 0;
-  let missing = 0;
   const required = job.needs.filter((n) => n.level === 2).length;
   for (const n of job.needs) {
-    total += weight[n.level];
     const mine = n.any.filter((a) => me.has.has(a));
     if (mine.length) {
-      got += weight[n.level];
       const best = mine.find((a) => me.has.get(a)?.shown) ?? mine[0];
       const at = /** @type {{quote: string, shown: boolean}} */ (me.has.get(best));
       if (!at.shown) unproven.push(best);
       matches.push({ need: n.any.length > 1 ? listed(mine.slice(0, 3), 'and') : label(n), quote: at.quote });
     } else {
-      if (n.level === 2) missing += 1;
       const has = new Set(me.has.keys());
       const best = n.any.find((a) => get(a).near && [...has].some((k) => get(k).near === get(a).near)) ?? n.any[0];
       gaps.push({ need: label(n), must: n.level === 2, step: stepFor(best, has) });
@@ -345,13 +348,12 @@ export function compare(job, resume, batches = []) {
   }
 
   const warnings = [];
-  let barred = false;
-  if (open.length && me.year && !open.includes(me.year)) { barred = true; warnings.push(`It is open to ${listed(open.map(String), 'and')} graduates, and your resume says ${me.year}.`); }
-  if (job.cgpa && me.cgpa && me.cgpa < job.cgpa) { barred = true; warnings.push(`It asks for a CGPA of ${job.cgpa}, and your resume says ${me.cgpa}.`); }
-  if (job.phd && !/\bph\.?\s?d\b/i.test(resume)) { barred = true; warnings.push('It is for PhD students.'); }
-  if (job.master && !/\bmaster|\bm\.? ?tech|\bm\.? ?sc|\bmca\b|\bmba\b|\bm\.? ?s\b|dual degree|integrated/i.test(resume)) { barred = true; warnings.push("It asks for a Master's degree."); }
+  if (open.length && me.year && !open.includes(me.year)) warnings.push(`It is open to ${listed(open.map(String), 'and')} graduates, and your resume says ${me.year}.`);
+  if (job.cgpa && me.cgpa && me.cgpa < job.cgpa) warnings.push(`It asks for a CGPA of ${job.cgpa}, and your resume says ${me.cgpa}.`);
+  if (job.phd && !own.phd) warnings.push('It is for PhD students.');
+  if (job.master && !own.master) warnings.push("It asks for a Master's degree.");
   // A role that names coming batches is for students, whatever its page says about years.
-  if (job.years && job.years >= 1 && !open.some((y) => y >= new Date().getFullYear())) { barred ||= job.years >= 2; warnings.push(`It asks for ${job.years} or more ${job.years === 1 ? 'year' : 'years'} of experience.`); }
+  if (job.years && job.years >= 1 && !open.some((y) => y >= new Date().getFullYear())) warnings.push(`It asks for ${job.years} or more ${job.years === 1 ? 'year' : 'years'} of experience.`);
 
   const tech = job.needs.some((n) => ['code', 'build', 'ml'].includes(get(n.any[0]).group));
   const tips = [];
@@ -362,11 +364,7 @@ export function compare(job, resume, batches = []) {
   if (tech && !/git ?hub|gitlab|portfolio|https?:|www\./i.test(resume)) tips.push('Add a link to your GitHub or to a project people can open.');
   if (me.words > 900) tips.push('Shorten your resume. One page is enough for a student.');
 
-  const share = total ? got / total : 0;
   const n = job.needs.length;
-  // With one or two skills to go on, a verdict needs a match, and is never "strong".
-  const clear = n >= 3 || (matches.length > 0 && (n === 2 || Boolean(open.length || job.cgpa)));
-  const verdict = barred ? 'stretch' : !clear ? 'unclear' : n >= 3 && share >= 0.7 && missing < 2 ? 'strong' : share >= 0.35 ? 'possible' : 'stretch';
   const some = matches.length === n ? (n === 1 ? 'the one skill' : n === 2 ? 'both skills' : `all ${n} skills`) : `${matches.length || 'none'} of the ${n} skills`;
   const summary = !n ? 'This job page does not say which skills it wants, so read it yourself before you decide.'
     : n === 1 && !matches.length ? 'This job page names only one skill, and your resume does not show it.' : required >= 3 && required < n ? `Your resume shows ${missing ? `${required - missing || 'none'} of the ${required}` : `all ${required}`} required skills, and ${matches.length || 'none'} of the ${n} this job names in total.` : `Your resume shows ${some} this job names.`;

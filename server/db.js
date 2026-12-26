@@ -8,7 +8,7 @@ import pg from 'pg';
  */
 
 /** Raise this whenever SCHEMA changes. Changes must keep working with the version already live. */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 const SCHEMA = `
 create table if not exists schema_version (version int primary key, applied_at timestamptz not null default now());
 create table if not exists users (
@@ -175,6 +175,13 @@ alter table push_subs add column if not exists software boolean not null default
 alter table seen_roles add column if not exists software boolean;
 -- Version 7: which rules proved a logo.
 alter table logos add column if not exists rules int not null default 1;
+-- Version 8: what each opening asks for, so the list can be sorted by fit on the student's device.
+create table if not exists needs (
+  id text primary key,
+  job jsonb,
+  rules int not null default 0,
+  tried_at timestamptz not null default 'epoch'
+);
 insert into schema_version (version) values (${SCHEMA_VERSION}) on conflict do nothing;
 `;
 
@@ -239,6 +246,7 @@ export async function tidy(db) {
   await db.query("delete from requests where status <> 'referred' and updated_at < now() - interval '180 days'");
   await db.query("delete from seen_roles where first_seen < now() - interval '120 days'");
   await db.query("delete from openings where checked_at < now() - interval '30 days'");
+  await db.query("delete from needs where tried_at < now() - interval '30 days'");
   await db.query('delete from reminders where until < now()');
   // An app that has not been opened for four months stops getting alerts.
   await db.query("delete from push_subs where updated_at < now() - interval '120 days'");

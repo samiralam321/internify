@@ -95,12 +95,36 @@ export async function testSub(db, body) {
 /** Nobody wants a job alert at 3 in the morning; roles found at night are told at 8, Indian time. */
 export const isNight = (/** @type {number} */ now) => { const h = new Date(now + 5.5 * 3_600_000).getUTCHours(); return h >= 22 || h < 8; };
 
+/** The most a message may hold is 4 KB, so only the first few roles say what they ask for. */
+const MAX_MATCH = 2600;
+/**
+ * What the newest roles ask for, with each alert. Only the device knows the resume,
+ * so the device itself works out the fit (dev/sw.js). @param {any[]} roles
+ */
+export function forMatch(roles) {
+  const out = [];
+  let size = 0;
+  for (const r of roles.filter((x) => x.job?.needs?.length)) {
+    const one = { id: r.id, title: r.title.slice(0, 120), company: r.company?.slice(0, 60) ?? null, pay: r.pay?.slice(0, 60) ?? null, open: r.open ?? [], job: { ...r.job, needs: r.job.needs.map((/** @type {any} */ n) => ({ any: n.any, level: n.level })) } };
+    size += Buffer.byteLength(JSON.stringify(one));
+    if (size > MAX_MATCH) break;
+    out.push(one);
+  }
+  return out;
+}
+
 /** @param {any[]} roles @param {number[]} [batches] */
 export function words(roles, batches = []) {
   const name = (/** @type {any} */ r) => (r.company ? `${r.title} at ${r.company}` : r.title);
   if (roles.length === 1) return { title: name(roles[0]), body: [roles[0].pay, 'Posted just now'].filter(Boolean).join(' · '), url: `/?role=${roles[0].id}` };
   const rest = roles.length - 3;
   return { title: `${roles.length} new roles${forBatches(batches)}`, body: roles.slice(0, 3).map(name).join(', ') + (rest > 0 ? ` and ${rest} more` : ''), url: '/' };
+}
+
+/** @param {any[]} rows */
+function alertFor(rows) {
+  const roles = forMatch(rows);
+  return { ...words(rows, rows[0].batches), ...(roles.length && { roles }) };
 }
 
 /**
@@ -132,10 +156,10 @@ export async function announce(db, jobs, now = Date.now()) {
      returning p.id, p.endpoint, p.p256dh, p.auth, due.told_at as since`, [GAP_MINUTES]);
   const gone = await mapLimit(due, 10, async (s) => {
     const { rows } = await db.query(
-      `select r.id, r.title, r.company, r.pay, ${BATCHES} as batches from seen_roles r, push_subs s where s.id = $1 and r.first_seen > $2 and ${match}
+      `select r.id, r.title, r.company, r.pay, r.batches as open, n.job, ${BATCHES} as batches from seen_roles r left join needs n on n.id = r.id, push_subs s where s.id = $1 and r.first_seen > $2 and ${match}
         order by (s.software and r.software is true) desc, r.first_seen desc limit 50`, [s.id, s.since]);
     if (!rows.length) return null;
-    const status = await send(s, JSON.stringify(words(rows, rows[0].batches)));
+    const status = await send(s, JSON.stringify(alertFor(rows)));
     if (again(status)) await db.query('update push_subs set told_at = $2 where id = $1', [s.id, s.since]);
     return status === 404 || status === 410 ? s.id : null;
   });
